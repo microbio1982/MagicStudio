@@ -1,53 +1,50 @@
-/* 90 Grados — Precisión en Obra | Service Worker (red primero, caché de respaldo) */
-const CACHE_NAME = '90-grados-prod-v4';
-const CORE_ASSETS = [
-  './',
-  './index.html',
-  './styles.css',
-  './app.js',
-  './manifest.json',
-  './icon-192.png',
-  './icon-512.png'
+/* MagicStudio — Service Worker (offline para la app estática) */
+const CACHE = "magicstudio-v1-fase1";
+const ASSETS = [
+  "./",
+  "./index.html",
+  "./styles.css",
+  "./app.js",
+  "./manifest.json",
+  "./icons/icon-192.svg",
+  "./icons/icon-512.svg"
 ];
 
-self.addEventListener('install', (e) => {
+self.addEventListener("install", (e) => {
   e.waitUntil(
-    caches.open(CACHE_NAME)
-      // Tolerante: si un archivo falta, no se cancela toda la instalación
-      .then((c) => Promise.all(CORE_ASSETS.map((u) => c.add(u).catch(() => {}))))
-      .then(() => self.skipWaiting())
+    caches.open(CACHE).then(c => c.addAll(ASSETS)).catch(err => {
+      console.warn("[SW] install skip:", err);
+    })
   );
+  self.skipWaiting();
 });
 
-self.addEventListener('activate', (e) => {
+self.addEventListener("activate", (e) => {
   e.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
+    caches.keys().then(keys => Promise.all(
+      keys.filter(k => k !== CACHE).map(k => caches.delete(k))
+    ))
   );
+  self.clients.claim();
 });
 
-self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET') return;
-  const url = new URL(e.request.url);
-  // Las llamadas a la IA (otro dominio) nunca se interceptan
-  if (url.origin !== self.location.origin) return;
-
+self.addEventListener("fetch", (e) => {
+  const req = e.request;
+  if (req.method !== "GET") return;
+  const url = new URL(req.url);
+  // Solo cacheamos navegación y assets propios
+  if (url.origin !== location.origin) return;
   e.respondWith(
-    fetch(e.request)
-      .then((res) => {
-        if (res && res.status === 200 && res.type === 'basic') {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then((c) => c.put(e.request, clone));
+    caches.match(req).then(hit => {
+      if (hit) return hit;
+      return fetch(req).then(res => {
+        // cacheamos respuestas básicas del app shell
+        if (res && res.status === 200 && res.type === "basic") {
+          const copy = res.clone();
+          caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {});
         }
         return res;
-      })
-      .catch(() =>
-        caches.match(e.request).then((cached) => {
-          if (cached) return cached;
-          if (e.request.mode === 'navigate') return caches.match('./index.html');
-          return new Response('', { status: 408, statusText: 'Sin conexión' });
-        })
-      )
+      }).catch(() => caches.match("./index.html"));
+    })
   );
 });
