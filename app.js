@@ -1,1489 +1,1417 @@
-/* ============================================================================
-   90 Grados — Precisión en Obra (PWA Híbrida Online + Offline-First, es-MX)
-   ============================================================================ */
-(() => {
-  'use strict';
+/* =========================================================
+   MagicStudio — Fase 1
+   Editor de video PWA 100% en el navegador.
+   ========================================================= */
 
-  const KEYS = {
-    PROFILE: '90g_profile_v3',
-    ONBOARDED: '90g_onboarded_v3',
-    THEME: '90g_theme_v3',
-    UNITS: '90g_units_v3',
-    SECURITY: '90g_security_v3',
-    HISTORY: '90g_history_v3',
-    AI: '90g_ai_cfg_v3',
-    CHAT: '90g_ai_chat_v3'
+(function () {
+  "use strict";
+
+  /* ---------- Utilidades ---------- */
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+  const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const fmtTime = (s) => {
+    if (!isFinite(s) || s < 0) s = 0;
+    const m = Math.floor(s / 60);
+    const sec = (s % 60).toFixed(1);
+    return `${String(m).padStart(2, "0")}:${sec.padStart(4, "0")}`;
+  };
+  const toast = (msg, type = "") => {
+    const t = $("#toast");
+    t.textContent = msg;
+    t.className = "toast " + type;
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => { t.className = "toast hidden"; }, 2600);
+  };
+  const logError = (where, err) => {
+    console.error("[MagicStudio][" + where + "]", err);
   };
 
-  const FT_PER_M = 3.28084;
-  const FT2_PER_M2 = 10.7639;
-  const IN_PER_CM = 0.3937;
-  const YD3_PER_M3 = 1.30795;
-
-  // Modelos Gemini del plan GRATIS, en orden de preferencia. Si uno falla (404/429) se prueba el siguiente.
-  // Si Google cambia nombres, edita solo esta lista.
-  const GEMINI_MODELS = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-2.5-flash-lite'];
-
-  const AI_REFUSAL = 'Soy el asistente técnico de 90 Grados. Solo puedo ayudarte con dudas sobre colocación de pisos, plafones, tablaroca, muros, albañilería y el uso de esta aplicación.';
-
-  const AI_SYSTEM_PROMPT = `Eres el asistente técnico oficial de "90 Grados — Precisión en Obra" (México).
-REGLA ESTRICTA DE DOMINIO: Responde ÚNICAMENTE sobre colocación de pisos (vitropiso, porcelanato, duela, adhesivos, llanas, boquillas, zoclo, descuadres), falsos plafones y tablaroca (canal listón, postes, retícula 61x61, anti-cuchillas, redimix), muros/albañilería (aplanados, pintura, vanos, columnas, plomada), guías paso a paso para aprendices o cómo usar la app 90 Grados.
-Si el usuario pregunta CUALQUIER tema ajeno a la construcción o a esta app (política, deportes, recetas, chistes, programación general, etc.), niégate amablemente respondiendo EXACTAMENTE:
-"${AI_REFUSAL}"`;
-
-  const CATALOG = [
-    { id: 'cajillo', name: 'Cajillo Perimetral LED', desc: 'Foseado perimetral con luz indirecta' },
-    { id: 'isla', name: 'Isla Flotante Central', desc: 'Plafón central con luz perimetral' },
-    { id: 'reticula', name: 'Retícula Casetonada', desc: 'Cuadrícula geométrica moderna' },
-    { id: 'boveda', name: 'Bóveda / Cañón Curvo', desc: 'Arco decorativo central en techo' },
-    { id: 'listones', name: 'Listones / Vigas', desc: 'Vigas lineales contemporáneas' }
+  /* ---------- Presets de formato ---------- */
+  const FORMAT_PRESETS = [
+    { id: "yt-16-9",   name: "YouTube",        sub: "16:9 · 1920×1080",  w: 1920, h: 1080, aspect: "16/9",  safe: false, limitSec: 72000 },
+    { id: "yt-4k",     name: "YouTube 4K",     sub: "16:9 · 3840×2160",  w: 3840, h: 2160, aspect: "16/9",  safe: false, limitSec: 72000 },
+    { id: "shorts",    name: "YouTube Shorts", sub: "9:16 · 1080×1920",  w: 1080, h: 1920, aspect: "9/16",  safe: true,  limitSec: 60 },
+    { id: "tiktok",    name: "TikTok",         sub: "9:16 · 1080×1920",  w: 1080, h: 1920, aspect: "9/16",  safe: true,  limitSec: 600 },
+    { id: "reels",     name: "Instagram Reels",sub: "9:16 · 1080×1920",  w: 1080, h: 1920, aspect: "9/16",  safe: true,  limitSec: 90 },
+    { id: "stories",   name: "Stories",        sub: "9:16 · 1080×1920",  w: 1080, h: 1920, aspect: "9/16",  safe: true,  limitSec: 60 },
+    { id: "fb-feed",   name: "FB/IG Feed 4:5", sub: "4:5 · 1080×1350",   w: 1080, h: 1350, aspect: "4/5",   safe: false, limitSec: 60 },
+    { id: "square",    name: "Cuadrado 1:1",   sub: "1:1 · 1080×1080",   w: 1080, h: 1080, aspect: "1/1",   safe: false, limitSec: 60 },
+    { id: "fb-16-9",   name: "Facebook 16:9",  sub: "16:9 · 1920×1080",  w: 1920, h: 1080, aspect: "16/9",  safe: false, limitSec: 14400 },
+    { id: "fb-9-16",   name: "Facebook 9:16",  sub: "9:16 · 1080×1920",  w: 1080, h: 1920, aspect: "9/16",  safe: true,  limitSec: 14400 }
   ];
 
-  const state = {
-    currentView: 'view-home',
-    currentSubtab: 'piso-calc',
-    units: 'metric',
-    theme: 'ingenieria',
-    profile: { nombre: '', tel: '', empresa: '', telEmpresa: '' },
-    security: { lockEnabled: false, bioEnabled: false, pinHash: '', credId: '' },
-    aiCfg: { provider: 'gemini', apiKey: '', customUrl: '' },
-    chat: [],
-    history: [],
-    pinBuffer: '',
-    bioAttempts: 0,
-    lastPiso: null,
-    lastPlafon: null,
-    lastMuros: null,
-    activeReport: null,
-    waText: '',
-    selectedCatalog: 'cajillo',
-    murosItems: [],
-    vanosItems: [],
-    colsItems: [],
-    calibPhoto: { img: null, refPts: [], wallPts: [], lastResult: null },
-    sim: {
-      piso: {
-        bgImg: null, rawTex: null, cropCanvas: null,
-        quad: [{ x: 0.14, y: 0.56 }, { x: 0.86, y: 0.56 }, { x: 0.98, y: 0.96 }, { x: 0.02, y: 0.96 }]
-      },
-      plafon: {
-        bgImg: null, rawTex: null, cropCanvas: null,
-        quad: [{ x: 0.05, y: 0.04 }, { x: 0.95, y: 0.04 }, { x: 0.84, y: 0.42 }, { x: 0.16, y: 0.42 }]
-      },
-      cat: {
-        bgImg: null,
-        quad: [{ x: 0.18, y: 0.10 }, { x: 0.82, y: 0.10 }, { x: 0.90, y: 0.38 }, { x: 0.10, y: 0.38 }]
-      }
-    },
-    icons: { png192: '', png512: '' }
-  };
+  /* =========================================================
+     IndexedDB — almacenamiento de proyectos y medios
+     ========================================================= */
+  const DB = (() => {
+    const DB_NAME = "magicstudio-db";
+    const DB_VERSION = 1;
+    let dbp = null;
 
-  const $ = (id) => document.getElementById(id);
-  // El HTML usa el prefijo 'plaf-' para el plafón; el estado interno usa 'plafon'
-  const P = (key) => (key === 'plafon' ? 'plaf' : key);
-  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-  const fmt = (n, d = 2) => Number(n || 0).toFixed(d);
-  const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-
-  function toast(msg) {
-    const el = $('toast');
-    el.textContent = msg;
-    el.classList.remove('hidden');
-    clearTimeout(toast._t);
-    toast._t = setTimeout(() => el.classList.add('hidden'), 2800);
-  }
-
-  function readLS(k, fb) { try { const r = localStorage.getItem(k); return r ? JSON.parse(r) : fb; } catch { return fb; } }
-  function writeLS(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { toast('Memoria local llena'); } }
-
-  /* ==========================================================================
-     1. CONVERSIÓN DE UNIDADES (MÉTRICO m/cm ↔ IMPERIAL ft/in)
-     ========================================================================== */
-  const isImp = () => state.units === 'imperial';
-  const inToM = (val) => isImp() ? val / FT_PER_M : val;
-  const inToCm = (val) => isImp() ? val / IN_PER_CM : val;
-  const inAreaToM2 = (val) => isImp() ? val / FT2_PER_M2 : val;
-  const dispLen = (m, d = 2) => isImp() ? `${fmt(m * FT_PER_M, d)} ft` : `${fmt(m, d)} m`;
-  const dispSmall = (cm, d = 1) => isImp() ? `${fmt(cm * IN_PER_CM, d)} in` : `${fmt(cm, d)} cm`;
-  const dispArea = (m2, d = 2) => isImp() ? `${fmt(m2 * FT2_PER_M2, d)} ft²` : `${fmt(m2, d)} m²`;
-  const dispVol = (m3, d = 3) => isImp() ? `${fmt(m3 * YD3_PER_M3, d)} yd³` : `${fmt(m3, d)} m³`;
-
-  function convertInputValue(id, factor) {
-    const el = $(id);
-    if (!el || el.value === '') return;
-    const v = parseFloat(el.value);
-    if (isFinite(v)) el.value = (v * factor).toFixed(2);
-  }
-
-  function syncUnitLabels() {
-    const imp = isImp();
-    document.querySelectorAll('.unit-btn').forEach((b) => b.classList.toggle('active', b.dataset.unit === state.units));
-    document.querySelectorAll('.u-len').forEach((el) => { el.textContent = imp ? 'ft' : 'm'; });
-    document.querySelectorAll('.u-sm').forEach((el) => { el.textContent = imp ? 'in' : 'cm'; });
-    document.querySelectorAll('.u-area').forEach((el) => { el.textContent = imp ? 'ft²' : 'm²'; });
-  }
-
-  function setUnitSystem(newUnit) {
-    if (newUnit === state.units) return;
-    const toImp = newUnit === 'imperial';
-    const lenF = toImp ? FT_PER_M : 1 / FT_PER_M;
-    const smF = toImp ? IN_PER_CM : 1 / IN_PER_CM;
-    const arF = toImp ? FT2_PER_M2 : 1 / FT2_PER_M2;
-
-    ['piso-frente', 'piso-fondo', 'piso-izq', 'piso-der', 'piso-d1', 'piso-d2', 'piso-puertas',
-     'plaf-frente', 'plaf-fondo', 'plaf-izq', 'plaf-der', 'plaf-d1', 'plaf-d2',
-     'muro-largo', 'muro-alto', 'vano-ancho', 'vano-alto', 'col-alto', 'col-lado-a', 'col-lado-b', 'col-diametro', 'ref-meters'
-    ].forEach((id) => convertInputValue(id, lenF));
-    ['piso-custom-w', 'piso-custom-l', 'piso-desnivel'].forEach((id) => convertInputValue(id, smF));
-    convertInputValue('piso-caja-m2', arF);
-
-    state.units = newUnit;
-    writeLS(KEYS.UNITS, newUnit);
-    syncUnitLabels();
-    if (state.lastPiso) calculatePiso(false);
-    if (state.lastPlafon) calculatePlafon(false);
-    recalcMuros();
-    updateCalibStatus();
-    toast(toImp ? 'Unidades: Imperial (ft / in)' : 'Unidades: Métrico (m / cm)');
-  }
-
-  /* ==========================================================================
-     2. LOGOTIPO OFICIAL, ÍCONOS PNG Y FONDOS SVG DETALLADOS POR OFICIO
-     ========================================================================== */
-  function getLogoSVG(size = 120) {
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="${size}" height="${size}">
-      <rect width="120" height="120" rx="22" fill="#0F172A"/>
-      <g stroke="#1E293B" stroke-width="1"><path d="M20 0v120M40 0v120M60 0v120M80 0v120M100 0v120M0 20h120M0 40h120M0 60h120M0 80h120M0 100h120"/></g>
-      <path d="M24 20 H40 V80 H100 V96 H24 Z" fill="#F59E0B"/>
-      <g stroke="#0F172A" stroke-width="1.8"><line x1="24" y1="36" x2="31" y2="36"/><line x1="24" y1="52" x2="31" y2="52"/><line x1="24" y1="68" x2="31" y2="68"/><line x1="56" y1="96" x2="56" y2="89"/><line x1="72" y1="96" x2="72" y2="89"/><line x1="88" y1="96" x2="88" y2="89"/></g>
-      <path d="M40 54 A26 26 0 0 1 66 80" fill="none" stroke="#06B6D4" stroke-width="3.5" stroke-dasharray="4 3"/>
-      <text x="53" y="64" fill="#06B6D4" font-family="system-ui, Arial, sans-serif" font-weight="900" font-size="25">90°</text>
-    </svg>`;
-  }
-
-  function roundRect(ctx, x, y, w, h, r) {
-    ctx.beginPath(); ctx.moveTo(x + r, y);
-    ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
-    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
-  }
-
-  function drawLogoCanvas(ctx, x, y, size) {
-    const s = size / 120;
-    ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
-    ctx.fillStyle = '#0F172A'; roundRect(ctx, 0, 0, 120, 120, 22); ctx.fill();
-    ctx.strokeStyle = '#1E293B'; ctx.lineWidth = 1;
-    for (let g = 20; g < 120; g += 20) {
-      ctx.beginPath(); ctx.moveTo(g, 0); ctx.lineTo(g, 120); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(0, g); ctx.lineTo(120, g); ctx.stroke();
-    }
-    ctx.fillStyle = '#F59E0B';
-    ctx.beginPath(); ctx.moveTo(24, 20); ctx.lineTo(40, 20); ctx.lineTo(40, 80); ctx.lineTo(100, 80); ctx.lineTo(100, 96); ctx.lineTo(24, 96); ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = '#0F172A'; ctx.lineWidth = 1.8;
-    [36, 52, 68].forEach((yy) => { ctx.beginPath(); ctx.moveTo(24, yy); ctx.lineTo(31, yy); ctx.stroke(); });
-    [56, 72, 88].forEach((xx) => { ctx.beginPath(); ctx.moveTo(xx, 96); ctx.lineTo(xx, 89); ctx.stroke(); });
-    ctx.strokeStyle = '#06B6D4'; ctx.lineWidth = 3.5; ctx.setLineDash([4, 3]);
-    ctx.beginPath(); ctx.arc(40, 80, 26, -Math.PI / 2, 0); ctx.stroke(); ctx.setLineDash([]);
-    ctx.fillStyle = '#06B6D4'; ctx.font = '900 25px system-ui, Arial, sans-serif'; ctx.fillText('90°', 52, 64);
-    ctx.restore();
-  }
-
-  function initIcons() {
-    $('splash-logo').innerHTML = getLogoSVG(116);
-    $('onboarding-logo').innerHTML = getLogoSVG(56);
-    $('lock-logo').innerHTML = getLogoSVG(56);
-    $('header-logo').innerHTML = getLogoSVG(38);
-    const makePng = (sz) => {
-      const c = document.createElement('canvas'); c.width = sz; c.height = sz;
-      drawLogoCanvas(c.getContext('2d'), 0, 0, sz); return c.toDataURL('image/png');
-    };
-    state.icons.png192 = makePng(192);
-    state.icons.png512 = makePng(512);
-    if ($('app-favicon')) $('app-favicon').href = state.icons.png192;
-    if ($('app-apple-icon')) $('app-apple-icon').href = state.icons.png192;
-    if (location.protocol.startsWith('http')) {
-      try {
-        const man = {
-          id: './index.html', name: '90 Grados — Precisión en Obra', short_name: '90 Grados',
-          start_url: location.href, display: 'standalone', background_color: '#0F172A', theme_color: '#0F172A', lang: 'es-MX',
-          icons: [
-            { src: state.icons.png192, sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
-            { src: state.icons.png512, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
-          ]
+    function open() {
+      if (dbp) return dbp;
+      dbp = new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, DB_VERSION);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains("projects")) {
+            db.createObjectStore("projects", { keyPath: "id" });
+          }
+          if (!db.objectStoreNames.contains("media")) {
+            db.createObjectStore("media", { keyPath: "id" });
+          }
         };
-        $('app-manifest').href = URL.createObjectURL(new Blob([JSON.stringify(man)], { type: 'application/json' }));
-      } catch {}
-    }
-  }
-
-  function downloadDataUrl(url, name) {
-    const a = document.createElement('a'); a.href = url; a.download = name;
-    document.body.appendChild(a); a.click(); a.remove(); toast(`Descargado: ${name}`);
-  }
-
-  function getThemeToolSVG(theme) {
-    if (theme === 'albanileria') {
-      return `<svg viewBox="0 0 800 600" preserveAspectRatio="xMidYMid slice"><g stroke="#F97316" fill="none" stroke-width="2">
-        <rect x="40" y="390" width="130" height="60" rx="3"/><rect x="175" y="390" width="130" height="60" rx="3"/>
-        <rect x="105" y="325" width="130" height="60" rx="3"/><rect x="240" y="325" width="130" height="60" rx="3"/>
-        <path d="M460 190 L555 125 L595 165 L500 230 Z" stroke="#FACC15" stroke-width="2.6"/>
-        <path d="M575 145 L625 95" stroke="#FACC15" stroke-width="4"/><rect x="615" y="75" width="38" height="18" rx="6" transform="rotate(-45 625 90)" stroke="#F97316"/>
-        <line x1="690" y1="60" x2="690" y2="330" stroke="#FACC15" stroke-dasharray="6 4"/>
-        <polygon points="690,375 674,330 706,330" stroke="#FACC15" fill="rgba(250,204,21,0.2)"/>
-        <line x1="30" y1="320" x2="760" y2="320" stroke-dasharray="10 6"/>
-      </g></svg>`;
-    }
-    if (theme === 'tablaroca') {
-      return `<svg viewBox="0 0 800 600" preserveAspectRatio="xMidYMid slice"><g stroke="#38BDF8" fill="none" stroke-width="1.8">
-        <path d="M0 90h800M0 180h800M0 270h800M0 360h800M0 450h800"/><path d="M120 0v600M240 0v600M360 0v600M480 0v600M600 0v600M720 0v600"/>
-        <path d="M120 120 h380 v28 h-380 z" stroke="#F59E0B" stroke-width="2.4"/>
-        <path d="M540 170 L660 170 L690 195 L540 195 Z" stroke="#F59E0B" stroke-width="2.4"/>
-        <polygon points="690,195 725,180 690,170" fill="rgba(245,158,11,0.25)"/>
-        <line x1="360" y1="0" x2="360" y2="600" stroke="#F59E0B" stroke-dasharray="12 6"/>
-      </g></svg>`;
-    }
-    if (theme === 'piso') {
-      return `<svg viewBox="0 0 800 600" preserveAspectRatio="xMidYMid slice"><g stroke="#10B981" fill="none" stroke-width="2">
-        <path d="M60 390 L400 220 L740 390 L400 560 Z"/>
-        <path d="M145 348 L485 518M230 305 L570 475M315 262 L655 432"/><path d="M145 432 L485 262M230 475 L570 305M315 518 L655 348"/>
-        <rect x="520" y="95" width="130" height="75" rx="4" stroke="#F59E0B" stroke-width="2.5"/>
-        <path d="M520 170 l13 14 13-14 13 14 13-14 13 14 13-14 13 14 13-14 13 14 13-14" stroke="#F59E0B" stroke-width="2.5"/>
-        <path d="M135 120 h46 M158 97 v46" stroke="#F59E0B" stroke-width="6"/>
-        <rect x="260" y="95" width="66" height="66" rx="14" stroke="#06B6D4"/><path d="M326 140 h65" stroke="#06B6D4" stroke-width="3"/>
-      </g></svg>`;
-    }
-    return `<svg viewBox="0 0 800 600" preserveAspectRatio="xMidYMid slice"><g stroke="#06B6D4" fill="none" stroke-width="1.8">
-      <rect x="85" y="95" width="630" height="410"/>
-      <rect x="530" y="130" width="150" height="42" rx="6" stroke="#F59E0B" stroke-width="2.4"/>
-      <circle cx="575" cy="151" r="10" stroke="#F59E0B"/><circle cx="635" cy="151" r="10" stroke="#F59E0B"/>
-      <line x1="85" y1="65" x2="715" y2="65" stroke="#F59E0B"/><line x1="85" y1="53" x2="85" y2="77" stroke="#F59E0B"/><line x1="715" y1="53" x2="715" y2="77" stroke="#F59E0B"/>
-      <line x1="85" y1="300" x2="715" y2="300" stroke="#EF4444" stroke-dasharray="12 6"/>
-      <line x1="400" y1="95" x2="400" y2="505" stroke="#EF4444" stroke-dasharray="12 6"/>
-      <circle cx="400" cy="300" r="85" stroke-dasharray="6 5"/>
-    </g></svg>`;
-  }
-
-  function applyTheme(t) {
-    state.theme = ['ingenieria', 'albanileria', 'tablaroca', 'piso'].includes(t) ? t : 'ingenieria';
-    document.body.className = `theme-${state.theme}`;
-    $('theme-bg-layer').innerHTML = getThemeToolSVG(state.theme);
-    document.querySelectorAll('#theme-selector .theme-card').forEach((b) => b.classList.toggle('active', b.dataset.theme === state.theme));
-    writeLS(KEYS.THEME, state.theme);
-  }
-
-  /* ==========================================================================
-     3. DETECCIÓN ONLINE/OFFLINE + IA EXPERTA CON GUARDRAIL DE DOMINIO
-     ========================================================================== */
-  function updateNetworkUI() {
-    const online = navigator.onLine;
-    document.querySelectorAll('.ai-only').forEach((el) => el.classList.toggle('hidden', !online));
-    $('offline-pill').classList.toggle('hidden', online);
-  }
-
-  function isConstructionDomain(q) {
-    const lower = q.toLowerCase();
-    const blocked = ['presidente', 'elecciones', 'política', 'fútbol', 'partido de', 'champions', 'receta', 'cocina', 'chiste', 'novela', 'horóscopo', 'cripto', 'bitcoin', 'javascript', 'python', 'película', 'canción'];
-    return !blocked.some((w) => lower.includes(w));
-  }
-
-  function renderChatLog() {
-    const log = $('ai-chat-log');
-    if (!state.chat.length) {
-      log.innerHTML = `<div class="chat-msg ai">Hola, soy el Asistente Técnico de 90 Grados. Pregúntame sobre pisos, adhesivos, llanas, plafones, tablaroca, muros, columnas, boquillas o cómo usar cualquier herramienta de la app.</div>`;
-      return;
-    }
-    log.innerHTML = state.chat.map((m) => `<div class="chat-msg ${m.role}">${esc(m.text)}</div>`).join('');
-    log.scrollTop = log.scrollHeight;
-  }
-
-  function buildHistory(history) {
-    // Solo turnos válidos, empezando por 'user' y alternando roles
-    const out = [];
-    (history || []).forEach((h) => {
-      if (!h || !h.text || /^Aviso:/.test(h.text) || h.text === AI_REFUSAL) return;
-      const role = h.role === 'ai' ? 'model' : 'user';
-      if (!out.length && role !== 'user') return;
-      if (out.length && out[out.length - 1].role === role) { out[out.length - 1].text += `\n${h.text}`; return; }
-      out.push({ role, text: h.text });
-    });
-    if (out.length && out[out.length - 1].role === 'user') out.pop();
-    return out;
-  }
-
-  async function callConstructionAI({ prompt, imageBase64 = null, history = [] }) {
-    if (!navigator.onLine) throw new Error('Sin conexión a internet.');
-    const { provider, apiKey, customUrl } = state.aiCfg;
-    if (!apiKey && provider !== 'custom') throw new Error('Configura tu API Key en Ajustes → Motor de IA Online.');
-    const past = buildHistory(history);
-
-    if (provider === 'gemini') {
-      const parts = [{ text: prompt }];
-      if (imageBase64) {
-        const m = String(imageBase64).match(/^data:([^;]+);base64,(.+)$/);
-        if (m) parts.push({ inlineData: { mimeType: m[1], data: m[2] } });
-      }
-      const body = {
-        systemInstruction: { parts: [{ text: AI_SYSTEM_PROMPT }] },
-        contents: [...past.map((h) => ({ role: h.role, parts: [{ text: h.text }] })), { role: 'user', parts }],
-        generationConfig: { temperature: 0.3 }
-      };
-      let lastMsg = 'No se pudo obtener respuesta de Gemini.';
-      for (const model of GEMINI_MODELS) {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
-        let res;
-        try {
-          res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-        } catch { throw new Error('No se pudo conectar con Gemini. Revisa tu internet.'); }
-
-        if (res.ok) {
-          const data = await res.json();
-          const cp = data?.candidates?.[0]?.content?.parts || [];
-          const text = cp.filter((p) => p.text && !p.thought).map((p) => p.text).join('\n').trim();
-          if (text) return { text, image: null };
-          lastMsg = data?.promptFeedback?.blockReason ? 'Gemini bloqueó la consulta. Reformúlala.' : 'Gemini no devolvió texto. Intenta de nuevo.';
-          continue;
-        }
-        let detail = '';
-        try { detail = (await res.json())?.error?.message || ''; } catch {}
-        if (/API key/i.test(detail) || res.status === 401) throw new Error('API Key inválida. Revísala en Ajustes → Motor de IA Online.');
-        if (res.status === 403) throw new Error('Gemini rechazó la clave (403). Verifica que sea de aistudio.google.com/apikey y que tu país/proyecto tenga acceso.');
-        if (res.status === 429) { lastMsg = 'Límite gratis de Gemini alcanzado. Espera un minuto e intenta de nuevo (el límite diario se reinicia a medianoche, hora del Pacífico).'; continue; }
-        if (res.status === 404 || (res.status === 400 && /model/i.test(detail))) { lastMsg = 'Modelo de Gemini no disponible. Actualiza la lista GEMINI_MODELS en app.js.'; continue; }
-        throw new Error(`Error Gemini (${res.status}). ${detail ? detail.slice(0, 140) : 'Intenta de nuevo.'}`);
-      }
-      throw new Error(lastMsg);
-    }
-
-    const endpoint = provider === 'custom' && customUrl ? customUrl : 'https://api.openai.com/v1/chat/completions';
-    const messages = [
-      { role: 'system', content: AI_SYSTEM_PROMPT },
-      ...past.map((h) => ({ role: h.role === 'model' ? 'assistant' : 'user', content: h.text })),
-      { role: 'user', content: imageBase64 ? [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: imageBase64 } }] : prompt }
-    ];
-    const headers = { 'Content-Type': 'application/json' };
-    if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
-    const res = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify({ model: 'gpt-4o-mini', messages, temperature: 0.3 }) });
-    if (!res.ok) throw new Error(`Error IA (${res.status}). Verifica tu clave o endpoint.`);
-    const data = await res.json();
-    return { text: data?.choices?.[0]?.message?.content || 'Sin respuesta.', image: null };
-  }
-
-  /* ==========================================================================
-     4. SEGURIDAD LOCAL SHA-256 + WEBAUTHN
-     ========================================================================== */
-  function sha256JS(str) {
-    const utf8 = unescape(encodeURIComponent(str));
-    const words = [];
-    for (let i = 0; i < utf8.length; i++) words[i >> 2] |= (utf8.charCodeAt(i) & 0xff) << (24 - (i % 4) * 8);
-    const bl = utf8.length * 8;
-    words[bl >> 5] |= 0x80 << (24 - (bl % 32));
-    words[((bl + 64 >> 9) << 4) + 15] = bl;
-    const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
-    let H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
-    const r = (n, x) => (x >>> n) | (x << (32 - n));
-    for (let i = 0; i < words.length; i += 16) {
-      const W = new Array(64);
-      for (let t = 0; t < 16; t++) W[t] = words[i + t] | 0;
-      for (let t = 16; t < 64; t++) W[t] = (W[t - 16] + (r(7, W[t - 15]) ^ r(18, W[t - 15]) ^ (W[t - 15] >>> 3)) + W[t - 7] + (r(17, W[t - 2]) ^ r(19, W[t - 2]) ^ (W[t - 2] >>> 10))) | 0;
-      let [a, b, c, d, e, f, g, h] = H;
-      for (let t = 0; t < 64; t++) {
-        const t1 = (h + (r(6, e) ^ r(11, e) ^ r(25, e)) + ((e & f) ^ ((~e) & g)) + K[t] + W[t]) | 0;
-        const t2 = ((r(2, a) ^ r(13, a) ^ r(22, a)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
-        h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
-      }
-      H = [(H[0]+a)|0,(H[1]+b)|0,(H[2]+c)|0,(H[3]+d)|0,(H[4]+e)|0,(H[5]+f)|0,(H[6]+g)|0,(H[7]+h)|0];
-    }
-    return H.map((x) => (x >>> 0).toString(16).padStart(8, '0')).join('');
-  }
-
-  async function hashPin(pin) {
-    const s = `90g_${pin}_mx`;
-    if (window.crypto?.subtle) {
-      try {
-        const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
-        return Array.from(new Uint8Array(d)).map((b) => b.toString(16).padStart(2, '0')).join('');
-      } catch { return sha256JS(s); }
-    }
-    return sha256JS(s);
-  }
-
-  async function registerWebAuthn() {
-    if (!window.PublicKeyCredential || !navigator.credentials) return { ok: false, msg: 'WebAuthn requiere navegador compatible y HTTPS.' };
-    try {
-      const ch = new Uint8Array(32), uid = new Uint8Array(16);
-      crypto.getRandomValues(ch); crypto.getRandomValues(uid);
-      const cred = await navigator.credentials.create({
-        publicKey: {
-          challenge: ch, rp: { name: '90 Grados' },
-          user: { id: uid, name: 'local', displayName: state.profile.nombre || 'Maestro' },
-          pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
-          authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'preferred' }, timeout: 45000
-        }
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
       });
-      return cred?.rawId ? { ok: true, credId: btoa(String.fromCharCode(...new Uint8Array(cred.rawId))) } : { ok: false, msg: 'Error al registrar.' };
-    } catch { return { ok: false, msg: 'Biometría cancelada o no disponible.' }; }
-  }
-
-  async function verifyWebAuthn() {
-    if (!window.PublicKeyCredential || !state.security.credId) return false;
-    try {
-      const ch = new Uint8Array(32); crypto.getRandomValues(ch);
-      const bin = atob(state.security.credId), bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      return !!(await navigator.credentials.get({ publicKey: { challenge: ch, allowCredentials: [{ type: 'public-key', id: bytes.buffer }], userVerification: 'preferred', timeout: 45000 } }));
-    } catch { return false; }
-  }
-
-  /* ==========================================================================
-     5. MOTOR GEOMÉTRICO (HERÓN + SVG + PISO + PLAFÓN ANTI-CUCHILLAS)
-     ========================================================================== */
-  const validTri = (a, b, c) => a > 0 && b > 0 && c > 0 && a + b > c && a + c > b && b + c > a;
-  const heron = (a, b, c) => { const s = (a + b + c) / 2; return Math.sqrt(Math.max(0, s * (s - a) * (s - b) * (s - c))); };
-  const vecAng = (v1, v2) => {
-    const m1 = Math.hypot(v1.x, v1.y), m2 = Math.hypot(v2.x, v2.y);
-    return (!m1 || !m2) ? 90 : (Math.acos(clamp((v1.x * v2.x + v1.y * v2.y) / (m1 * m2), -1, 1)) * 180) / Math.PI;
-  };
-
-  function solveQuad(frente, fondo, izq, der, d1, d2) {
-    if ([frente, fondo, izq, der, d1, d2].some((v) => !isFinite(v) || v <= 0)) return { valid: false, error: 'Todas las medidas deben ser mayores a 0.' };
-    if (!validTri(frente, der, d1) || !validTri(fondo, izq, d1) || !validTri(frente, izq, d2) || !validTri(fondo, der, d2)) {
-      return { valid: false, error: 'Las diagonales no cierran geométricamente con los 4 lados.' };
+      return dbp;
     }
-    const area = (heron(frente, der, d1) + heron(fondo, izq, d1) + heron(frente, izq, d2) + heron(fondo, der, d2)) / 2;
-    const P0 = { x: 0, y: 0, name: 'Frente-Izq' }, P1 = { x: frente, y: 0, name: 'Frente-Der' };
-    const alpha = Math.acos(clamp((frente * frente + d1 * d1 - der * der) / (2 * frente * d1), -1, 1));
-    const P2 = { x: d1 * Math.cos(alpha), y: d1 * Math.sin(alpha), name: 'Fondo-Der' };
-    const beta = Math.acos(clamp((d1 * d1 + izq * izq - fondo * fondo) / (2 * d1 * izq), -1, 1));
-    const P3 = { x: izq * Math.cos(alpha + beta), y: izq * Math.sin(alpha + beta), name: 'Fondo-Izq' };
-    const pts = [P0, P1, P2, P3];
-    const pairs = [[frente, izq], [frente, der], [der, fondo], [fondo, izq]];
-    const corners = pts.map((p, i) => {
-      const ang = vecAng({ x: pts[(i + 3) % 4].x - p.x, y: pts[(i + 3) % 4].y - p.y }, { x: pts[(i + 1) % 4].x - p.x, y: pts[(i + 1) % 4].y - p.y });
-      return { ...p, angleDeg: ang, devCm: Math.max(...pairs[i]) * Math.abs(Math.sin((ang - 90) * Math.PI / 180)) * 100 };
-    });
-    const diagDiffCm = Math.abs(d1 - d2) * 100;
-    const crit = corners.reduce((a, b) => (b.devCm > a.devCm ? b : a), corners[0]);
-    const descuadreMaxCm = Math.max(crit.devCm, diagDiffCm);
-    let status = { level: 'ok', label: 'Dentro de tolerancia', merma: 0.10 };
-    if (descuadreMaxCm > 3.0) status = { level: 'crit', label: 'Descuadre Crítico', merma: 0.15 };
-    else if (descuadreMaxCm > 1.5) status = { level: 'warn', label: 'Descuadre Moderado', merma: 0.10 };
-    return { valid: true, sides: { frente, fondo, izq, der, d1, d2 }, area, perimetro: frente + fondo + izq + der, pts, corners, criticalCorner: crit, diagDiffCm, descuadreMaxCm, status };
-  }
 
-  function renderRoomSVG(geom, { light = false, tileW = 0.6, tileL = 0.6, mode = 'piso', antiCut = null } = {}) {
-    const pts = geom.pts, xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
-    const minX = Math.min(...xs, 0), maxX = Math.max(...xs, geom.sides.frente);
-    const minY = Math.min(...ys, 0), maxY = Math.max(...ys, geom.sides.izq);
-    const spanX = Math.max(maxX - minX, 0.5), spanY = Math.max(maxY - minY, 0.5);
-    const pad = Math.max(spanX, spanY) * 0.22;
-    const vb = `${(minX - pad).toFixed(2)} ${(-maxY - pad).toFixed(2)} ${(spanX + pad * 2).toFixed(2)} ${(spanY + pad * 2).toFixed(2)}`;
-    const bg = light ? '#FFFFFF' : '#070D19', txt = light ? '#0F172A' : '#E2E8F0';
-    const grid = light ? '#CBD5E1' : '#1E293B', master = light ? '#0284C7' : '#06B6D4';
-    const poly = pts.map((p) => `${p.x.toFixed(3)},${(-p.y).toFixed(3)}`).join(' ');
-    const idealW = (geom.sides.frente + geom.sides.fondo) / 2, idealH = (geom.sides.izq + geom.sides.der) / 2;
-    const sw = Math.max(spanX, spanY) * 0.008, fs = Math.max(spanX, spanY) * 0.042;
-    const cid = `cp_${mode}_${Math.floor(Math.random() * 99999)}`;
-    let gLines = '';
-    const mx = mode === 'piso' ? tileW : antiCut.x.mod;
-    const my = mode === 'piso' ? tileL : antiCut.y.mod;
-    const sx0 = mode === 'piso' ? 0 : idealW / 2 + (antiCut.x.shiftHalf ? mx / 2 : 0);
-    const sy0 = mode === 'piso' ? 0 : idealH / 2 + (antiCut.y.shiftHalf ? my / 2 : 0);
-    for (let x = sx0; x <= maxX + 1; x += mx) gLines += `<line x1="${x.toFixed(2)}" y1="${(-maxY - 1).toFixed(2)}" x2="${x.toFixed(2)}" y2="${(-minY + 1).toFixed(2)}" stroke="${grid}" stroke-width="${sw * 0.65}"/>`;
-    for (let x = sx0 - mx; x >= minX - 1; x -= mx) gLines += `<line x1="${x.toFixed(2)}" y1="${(-maxY - 1).toFixed(2)}" x2="${x.toFixed(2)}" y2="${(-minY + 1).toFixed(2)}" stroke="${grid}" stroke-width="${sw * 0.65}"/>`;
-    for (let y = sy0; y <= maxY + 1; y += my) gLines += `<line x1="${(minX - 1).toFixed(2)}" y1="${(-y).toFixed(2)}" x2="${(maxX + 1).toFixed(2)}" y2="${(-y).toFixed(2)}" stroke="${grid}" stroke-width="${sw * 0.65}"/>`;
-    for (let y = sy0 - my; y >= minY - 1; y -= my) gLines += `<line x1="${(minX - 1).toFixed(2)}" y1="${(-y).toFixed(2)}" x2="${(maxX + 1).toFixed(2)}" y2="${(-y).toFixed(2)}" stroke="${grid}" stroke-width="${sw * 0.65}"/>`;
-    const crit = geom.criticalCorner;
-    const maestro = mode === 'piso'
-      ? `<line x1="-0.1" y1="-0.35" x2="${(idealW + 0.1).toFixed(2)}" y2="-0.35" stroke="${master}" stroke-width="${sw * 1.1}" stroke-dasharray="${sw * 3} ${sw * 2}"/>
-         <text x="${(idealW / 2).toFixed(2)}" y="-0.42" fill="${master}" font-size="${fs * 0.8}" text-anchor="middle" font-weight="bold">HILO MAESTRO</text>`
-      : `<line x1="${(idealW / 2).toFixed(2)}" y1="${(-idealH - 0.1).toFixed(2)}" x2="${(idealW / 2).toFixed(2)}" y2="0.1" stroke="${master}" stroke-width="${sw}" stroke-dasharray="${sw * 3} ${sw * 2}"/>
-         <line x1="-0.1" y1="${(-idealH / 2).toFixed(2)}" x2="${(idealW + 0.1).toFixed(2)}" y2="${(-idealH / 2).toFixed(2)}" stroke="${master}" stroke-width="${sw}" stroke-dasharray="${sw * 3} ${sw * 2}"/>`;
-
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}">
-      <defs><clipPath id="${cid}"><polygon points="${poly}"/></clipPath></defs>
-      <rect x="${minX - pad}" y="${-maxY - pad}" width="${spanX + pad * 2}" height="${spanY + pad * 2}" fill="${bg}"/>
-      <g clip-path="url(#${cid})">${gLines}</g>
-      <rect x="0" y="${(-idealH).toFixed(2)}" width="${idealW.toFixed(2)}" height="${idealH.toFixed(2)}" fill="none" stroke="#10B981" stroke-width="${sw}" stroke-dasharray="${sw * 2.5} ${sw * 2}"/>
-      <polygon points="${poly}" fill="none" stroke="#F59E0B" stroke-width="${sw * 1.5}"/>
-      ${maestro}
-      <circle cx="${crit.x.toFixed(2)}" cy="${(-crit.y).toFixed(2)}" r="${(sw * 4.5).toFixed(2)}" fill="#EF4444" fill-opacity="0.28" stroke="#EF4444" stroke-width="${sw * 1.2}"/>
-      <text x="${crit.x.toFixed(2)}" y="${(-crit.y - sw * 6).toFixed(2)}" fill="#EF4444" font-size="${fs * 0.85}" font-weight="bold" text-anchor="middle">${fmt(crit.angleDeg, 1)}° (${dispSmall(crit.devCm, 1)})</text>
-      <text x="${(geom.sides.frente / 2).toFixed(2)}" y="${(fs * 1.3).toFixed(2)}" fill="${txt}" font-size="${fs}" text-anchor="middle" font-weight="bold">${dispLen(geom.sides.frente)}</text>
-      <text x="${((pts[2].x + pts[3].x) / 2).toFixed(2)}" y="${(-Math.max(pts[2].y, pts[3].y) - fs * 0.5).toFixed(2)}" fill="${txt}" font-size="${fs}" text-anchor="middle" font-weight="bold">${dispLen(geom.sides.fondo)}</text>
-    </svg>`;
-  }
-
-  function getTileSpec() {
-    const v = $('piso-formato').value;
-    const map = {
-      '60x60': { w: 60, l: 60, name: '60×60 cm (24"×24")', caja: 1.44, llana: '10×10 o 12×12 mm (3/8"-1/2") doble encolado' },
-      '45x45': { w: 45, l: 45, name: '45×45 cm (18"×18")', caja: 1.62, llana: '8×8 o 10×10 mm (5/16"-3/8")' },
-      '33x33': { w: 33, l: 33, name: '33×33 cm (12"×12")', caja: 1.52, llana: '6×6 mm (1/4")' },
-      '20x120': { w: 20, l: 120, name: '20×120 cm Duela (8"×48")', caja: 1.44, llana: '12×12 mm (1/2") + niveladores' }
-    };
-    if (map[v]) return map[v];
-    const cw = Math.max(5, inToCm(parseFloat($('piso-custom-w').value) || 60));
-    const cl = Math.max(5, inToCm(parseFloat($('piso-custom-l').value) || 60));
-    return { w: cw, l: cl, name: `${dispSmall(cw, 0)} × ${dispSmall(cl, 0)}`, caja: 1.44, llana: Math.max(cw, cl) >= 50 ? '10×10 mm (3/8")' : '8×8 mm (5/16")' };
-  }
-
-  function calculatePiso(save = true) {
-    const f = inToM(parseFloat($('piso-frente').value)), c = inToM(parseFloat($('piso-fondo').value));
-    const i = inToM(parseFloat($('piso-izq').value)), d = inToM(parseFloat($('piso-der').value));
-    const d1 = inToM(parseFloat($('piso-d1').value)), d2 = inToM(parseFloat($('piso-d2').value));
-    const geom = solveQuad(f, c, i, d, d1, d2);
-    if (!geom.valid) { toast(geom.error); return; }
-
-    const tile = getTileSpec();
-    const areaMerma = geom.area * (1 + geom.status.merma);
-    const piezas = Math.ceil(areaMerma / ((tile.w / 100) * (tile.l / 100)));
-    const cajaIn = parseFloat($('piso-caja-m2').value);
-    const m2Caja = cajaIn > 0 ? inAreaToM2(cajaIn) : tile.caja;
-    const cajas = Math.ceil(areaMerma / m2Caja);
-    const puertasM = Math.max(0, inToM(parseFloat($('piso-puertas').value) || 0));
-    const zocloMl = Math.max(0, geom.perimetro - puertasM);
-    const desnivelCm = Math.max(0, inToCm(parseFloat($('piso-desnivel').value) || 0));
-    const sacos = Math.ceil((geom.area * (4.8 + desnivelCm * 1.4)) / 20);
-
-    const r = { type: 'piso', timestamp: Date.now(), geom, tile, mermaPct: Math.round(geom.status.merma * 100), areaMerma, piezas, m2Caja, cajas, puertasM, zocloMl, desnivelCm, sacos };
-    state.lastPiso = r;
-    $('piso-results-wrap').classList.remove('hidden');
-    $('piso-alert-box').className = `status-banner status-${geom.status.level}`;
-    $('piso-alert-box').textContent = `${geom.status.label} (${dispSmall(geom.descuadreMaxCm, 1)}) — Merma ${r.mermaPct}% | Crítica: ${geom.criticalCorner.name} (${fmt(geom.criticalCorner.angleDeg, 1)}°)`;
-    $('piso-metrics-grid').innerHTML = `
-      <div class="metric-item highlight"><span class="m-label">Área Real</span><span class="m-val">${dispArea(geom.area)}</span></div>
-      <div class="metric-item ${geom.descuadreMaxCm > 3 ? 'danger' : ''}"><span class="m-label">Descuadre Máx.</span><span class="m-val">${dispSmall(geom.descuadreMaxCm, 1)}</span></div>
-      <div class="metric-item highlight"><span class="m-label">Piezas (${r.mermaPct}%)</span><span class="m-val">${piezas} pzas</span></div>
-      <div class="metric-item"><span class="m-label">Cajas (${dispArea(m2Caja)})</span><span class="m-val">${cajas} cajas</span></div>
-      <div class="metric-item"><span class="m-label">Zoclo</span><span class="m-val">${dispLen(zocloMl)}</span></div>
-      <div class="metric-item"><span class="m-label">Adhesivo 20kg</span><span class="m-val">${sacos} sacos</span></div>
-    `;
-    $('piso-extra-notes').innerHTML = `<p><strong>Llana dentada:</strong> ${esc(tile.llana)}.</p><p><strong>Formato:</strong> ${esc(tile.name)}</p>`;
-    $('piso-svg-container').innerHTML = renderRoomSVG(geom, { tileW: tile.w / 100, tileL: tile.l / 100, mode: 'piso' });
-
-    if (save) {
-      pushHistory({
-        id: `H-${Date.now()}`, module: 'piso',
-        title: `Piso ${dispArea(geom.area)} (${tile.name})`,
-        summary: `Descuadre ${dispSmall(geom.descuadreMaxCm, 1)} | ${piezas} pzas (${cajas} cajas)`,
-        descuadreMaxCm: geom.descuadreMaxCm,
-        inputs: {
-          f, c, i, d, d1, d2,
-          fmtVal: $('piso-formato').value,
-          cw: tile.w, cl: tile.l,
-          cajaM2: cajaIn > 0 ? m2Caja : '',
-          puertasM: puertasM || '',
-          desnivelCm: desnivelCm || ''
-        },
-        result: r
+    async function tx(store, mode, fn) {
+      const db = await open();
+      return new Promise((resolve, reject) => {
+        const t = db.transaction(store, mode);
+        const s = t.objectStore(store);
+        let result;
+        try { result = fn(s); } catch (e) { reject(e); return; }
+        t.oncomplete = () => resolve(result);
+        t.onerror = () => reject(t.error);
       });
     }
-  }
 
-  function antiCuchillas(span, mod) {
-    if (span <= mod) return { mod, shiftHalf: false, edgeCm: (span * 100) / 2, txt: '1 pieza central' };
-    const kJ = 2 * Math.floor((span / 2) / mod), cutJ = (span - kJ * mod) / 2;
-    const kC = 2 * Math.floor(((span - mod) / 2) / mod), cutC = (span - (kC + 1) * mod) / 2;
-    if (cutJ >= 0.15 && (cutJ >= cutC || cutC < 0.15)) return { mod, shiftHalf: false, edgeCm: cutJ * 100, txt: 'Junta en Eje Maestro' };
-    return { mod, shiftHalf: true, edgeCm: Math.max(0, cutC * 100), txt: 'Centro módulo (+1/2)' };
-  }
-
-  function calculatePlafon(save = true) {
-    const f = inToM(parseFloat($('plaf-frente').value)), c = inToM(parseFloat($('plaf-fondo').value));
-    const i = inToM(parseFloat($('plaf-izq').value)), d = inToM(parseFloat($('plaf-der').value));
-    const d1 = inToM(parseFloat($('plaf-d1').value)), d2 = inToM(parseFloat($('plaf-d2').value));
-    const geom = solveQuad(f, c, i, d, d1, d2);
-    if (!geom.valid) { toast(geom.error); return; }
-
-    const sis = $('plaf-sistema').value, bast = parseFloat($('plaf-bastidor').value) || 0.61;
-    const aw = (f + c) / 2, al = (i + d) / 2, areaM = geom.area * (1 + geom.status.merma);
-    let ac, mats, qtyLbl, qtyVal;
-    if (sis === 'reticular') {
-      ac = { x: antiCuchillas(aw, 0.61), y: antiCuchillas(al, 0.61) };
-      const pan = Math.ceil(areaM / 0.3721);
-      qtyLbl = 'Paneles 61×61 (24"×24")'; qtyVal = `${pan} pzas`;
-      mats = [
-        `Paneles reticulares: <strong>${pan} pzas</strong>`,
-        `Tee Principal 3.66 m (12'): <strong>${Math.ceil((al * Math.ceil(aw / 1.22)) / 3.66)} pzas</strong>`,
-        `Tee Secundaria 1.22 m (4'): <strong>${Math.ceil(geom.area / 0.744)} pzas</strong>`,
-        `Tee Secundaria 0.61 m (2'): <strong>${Math.ceil(geom.area / 0.744)} pzas</strong>`,
-        `Ángulo perimetral 3.05 m (10'): <strong>${Math.ceil(geom.perimetro / 3.05)} pzas</strong>`,
-        `Colgantes alambre + taquete: <strong>${Math.ceil(aw / 1.22) * Math.ceil(al / 1.22)} pts</strong>`
-      ];
-    } else {
-      ac = { x: antiCuchillas(aw, 1.22), y: antiCuchillas(al, 2.44) };
-      const hojas = Math.ceil(areaM / 2.9768);
-      qtyLbl = 'Hojas 1.22×2.44 (4\'×8\')'; qtyVal = `${hojas} hojas`;
-      mats = [
-        `Hojas Tablaroca: <strong>${hojas} hojas</strong>`,
-        `Canal Listón 3.05 m (@ ${dispSmall(bast * 100, 0)}): <strong>${Math.ceil((aw * (Math.floor(al / bast) + 1)) / 3.05)} pzas</strong>`,
-        `Canaleta carga 3.05 m: <strong>${Math.ceil((al * Math.ceil(aw / 1.22)) / 3.05)} pzas</strong>`,
-        `Postes / colgantes: <strong>${Math.ceil(geom.perimetro / 2.44) + Math.ceil((aw / 1.22) * (al / 1.22))} pzas</strong>`,
-        `Ángulo perimetral 3.05 m: <strong>${Math.ceil(geom.perimetro / 3.05)} pzas</strong>`,
-        `Cinta (rollo 75 m): <strong>${Math.max(1, Math.ceil((geom.area * 1.4) / 75))}</strong> | Pasta Redimix: <strong>${Math.max(1, Math.ceil(geom.area / 24))} cub.</strong>`,
-        `Tornillo placa: <strong>${hojas * 34} pzas</strong> | Estructura: <strong>${Math.ceil(geom.area * 16)} pzas</strong>`
-      ];
-    }
-
-    const r = { type: 'plafon', timestamp: Date.now(), geom, sis, sistemaNombre: sis === 'reticular' ? 'Plafón Reticular' : 'Tablaroca Placa Corrida', bast, antiCut: ac, mermaPct: Math.round(geom.status.merma * 100), mainQtyLabel: qtyLbl, mainQtyVal: qtyVal, materials: mats };
-    state.lastPlafon = r;
-    $('plafon-results-wrap').classList.remove('hidden');
-    $('plafon-alert-box').className = `status-banner status-${geom.status.level}`;
-    $('plafon-alert-box').textContent = `${geom.status.label} — Anti-Cuchillas: corte ancho ${dispSmall(ac.x.edgeCm, 1)} | largo ${dispSmall(ac.y.edgeCm, 1)}.`;
-    $('plafon-metrics-grid').innerHTML = `
-      <div class="metric-item highlight"><span class="m-label">Área Real</span><span class="m-val">${dispArea(geom.area)}</span></div>
-      <div class="metric-item highlight"><span class="m-label">${esc(qtyLbl)}</span><span class="m-val">${esc(qtyVal)}</span></div>
-      <div class="metric-item"><span class="m-label">Corte Ancho</span><span class="m-val">${dispSmall(ac.x.edgeCm, 1)}</span></div>
-      <div class="metric-item"><span class="m-label">Corte Largo</span><span class="m-val">${dispSmall(ac.y.edgeCm, 1)}</span></div>
-      <div class="metric-item ${geom.descuadreMaxCm > 3 ? 'danger' : ''}"><span class="m-label">Descuadre</span><span class="m-val">${dispSmall(geom.descuadreMaxCm, 1)}</span></div>
-      <div class="metric-item"><span class="m-label">Perímetro</span><span class="m-val">${dispLen(geom.perimetro)}</span></div>
-    `;
-    $('plafon-materials-list').innerHTML = `<ul>${mats.map((m) => `<li>${m}</li>`).join('')}</ul>`;
-    $('plafon-svg-container').innerHTML = renderRoomSVG(geom, { mode: 'plafon', antiCut: ac });
-
-    if (save) {
-      pushHistory({
-        id: `H-${Date.now()}`, module: 'plafon',
-        title: `${r.sistemaNombre} ${dispArea(geom.area)}`,
-        summary: `${qtyVal} | Anti-cuchillas: ${dispSmall(ac.x.edgeCm, 1)} × ${dispSmall(ac.y.edgeCm, 1)}`,
-        descuadreMaxCm: geom.descuadreMaxCm,
-        inputs: { f, c, i, d, d1, d2, sis, bast: $('plaf-bastidor').value },
-        result: r
-      });
-    }
-  }
-
-  /* ==========================================================================
-     6. FOTOMONTAJES: RECORTE LIMPIO + MALLA 4 ESQUINAS + HOMOGRAFÍA + IA
-     ========================================================================== */
-  function loadFileImg(file, cb) {
-    if (!file) return;
-    const rd = new FileReader();
-    rd.onload = (e) => { const im = new Image(); im.onload = () => cb(im); im.src = e.target.result; };
-    rd.readAsDataURL(file);
-  }
-
-  function updateSampleCrop(key) {
-    const cfg = state.sim[key];
-    if (!cfg.rawTex) return;
-    const canvas = $(`canvas-${P(key)}-crop`);
-    const S = 220;
-    const ctx = canvas.getContext('2d');
-    const zoom = parseInt($(`${P(key)}-crop-zoom`).value, 10) / 100;
-    const ox = parseInt($(`${P(key)}-crop-x`).value, 10) / 100;
-    const oy = parseInt($(`${P(key)}-crop-y`).value, 10) / 100;
-
-    const minSide = Math.min(cfg.rawTex.width, cfg.rawTex.height);
-    const cropSize = minSide / zoom;
-    const cx = clamp(cfg.rawTex.width / 2 + ox * (cfg.rawTex.width - cropSize) * 0.5, cropSize / 2, cfg.rawTex.width - cropSize / 2);
-    const cy = clamp(cfg.rawTex.height / 2 + oy * (cfg.rawTex.height - cropSize) * 0.5, cropSize / 2, cfg.rawTex.height - cropSize / 2);
-
-    ctx.clearRect(0, 0, S, S);
-    ctx.drawImage(cfg.rawTex, cx - cropSize / 2, cy - cropSize / 2, cropSize, cropSize, 0, 0, S, S);
-    cfg.cropCanvas = canvas;
-  }
-
-  function createHomographyMapper(p0, p1, p2, p3) {
-    const dx1 = p1.x - p2.x, dx2 = p3.x - p2.x, dx3 = p0.x - p1.x + p2.x - p3.x;
-    const dy1 = p1.y - p2.y, dy2 = p3.y - p2.y, dy3 = p0.y - p1.y + p2.y - p3.y;
-    if (Math.abs(dx3) < 1e-5 && Math.abs(dy3) < 1e-5) {
-      return (u, v) => ({ x: p0.x + u * (p1.x - p0.x) + v * (p3.x - p0.x), y: p0.y + u * (p1.y - p0.y) + v * (p3.y - p0.y) });
-    }
-    const det = dx1 * dy2 - dx2 * dy1 || 1e-6;
-    const g = (dx3 * dy2 - dx2 * dy3) / det;
-    const h = (dx1 * dy3 - dx3 * dy1) / det;
-    const a = p1.x - p0.x + g * p1.x, b = p3.x - p0.x + h * p3.x, c = p0.x;
-    const d = p1.y - p0.y + g * p1.y, e = p3.y - p0.y + h * p3.y, f = p0.y;
-    return (u, v) => {
-      const w = g * u + h * v + 1 || 1e-6;
-      return { x: (a * u + b * v + c) / w, y: (d * u + e * v + f) / w };
-    };
-  }
-
-  function drawTriTex(ctx, img, sx0, sy0, sx1, sy1, sx2, sy2, x0, y0, x1, y1, x2, y2) {
-    ctx.save();
-    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.lineTo(x2, y2); ctx.closePath(); ctx.clip();
-    const u1 = sx1 - sx0, v1 = sy1 - sy0, u2 = sx2 - sx0, v2 = sy2 - sy0;
-    const det = u1 * v2 - u2 * v1;
-    if (Math.abs(det) > 1e-5) {
-      const dx1 = x1 - x0, dy1 = y1 - y0, dx2 = x2 - x0, dy2 = y2 - y0;
-      const a = (dx1 * v2 - dx2 * v1) / det, c = (u1 * dx2 - u2 * dx1) / det, e = x0 - a * sx0 - c * sy0;
-      const b = (dy1 * v2 - dy2 * v1) / det, d = (u1 * dy2 - u2 * dy1) / det, f = y0 - b * sx0 - d * sy0;
-      ctx.transform(a, b, c, d, e, f);
-      ctx.drawImage(img, 0, 0);
-    }
-    ctx.restore();
-  }
-
-  function drawMeshEditor(key) {
-    const canvas = $(`canvas-${P(key)}-mesh`);
-    const cfg = state.sim[key];
-    const W = 800, H = 520;
-    canvas.width = W; canvas.height = H;
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#0B1220'; ctx.fillRect(0, 0, W, H);
-
-    if (cfg.bgImg) {
-      const ir = cfg.bgImg.width / cfg.bgImg.height, dr = W / H;
-      let sx = 0, sy = 0, sw = cfg.bgImg.width, sh = cfg.bgImg.height;
-      if (ir > dr) { sw = cfg.bgImg.height * dr; sx = (cfg.bgImg.width - sw) / 2; }
-      else { sh = cfg.bgImg.width / dr; sy = (cfg.bgImg.height - sh) / 2; }
-      ctx.drawImage(cfg.bgImg, sx, sy, sw, sh, 0, 0, W, H);
-    } else {
-      ctx.fillStyle = '#94A3B8'; ctx.font = 'bold 18px system-ui'; ctx.textAlign = 'center';
-      ctx.fillText(key === 'cat' ? 'Escena base (puedes subir tu foto del techo)' : 'Sube la foto del espacio y ajusta las 4 esquinas', W / 2, H / 2);
-    }
-
-    const pts = cfg.quad.map((p) => ({ x: p.x * W, y: p.y * H }));
-    const map = createHomographyMapper(pts[0], pts[1], pts[2], pts[3]);
-    ctx.strokeStyle = '#06B6D4'; ctx.lineWidth = 1.5;
-    for (let i = 1; i < 4; i++) {
-      const a = map(i / 4, 0), b = map(i / 4, 1), c = map(0, i / 4), d = map(1, i / 4);
-      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.stroke();
-    }
-    ctx.strokeStyle = '#F59E0B'; ctx.lineWidth = 3;
-    ctx.beginPath(); pts.forEach((p, idx) => idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)); ctx.closePath(); ctx.stroke();
-    pts.forEach((p, idx) => {
-      ctx.fillStyle = '#F59E0B'; ctx.beginPath(); ctx.arc(p.x, p.y, 15, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#0F172A'; ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(String(idx + 1), p.x, p.y + 5);
-    });
-  }
-
-  function attachQuadEditor(key) {
-    const canvas = $(`canvas-${P(key)}-mesh`);
-    let dragIdx = -1;
-    const getPos = (e) => {
-      const r = canvas.getBoundingClientRect();
-      return { x: clamp((e.clientX - r.left) / r.width, 0.01, 0.99), y: clamp((e.clientY - r.top) / r.height, 0.01, 0.99) };
-    };
-    canvas.addEventListener('pointerdown', (e) => {
-      const p = getPos(e);
-      let best = -1, bestD = 0.09;
-      state.sim[key].quad.forEach((q, idx) => {
-        const d = Math.hypot(q.x - p.x, q.y - p.y);
-        if (d < bestD) { bestD = d; best = idx; }
-      });
-      if (best >= 0) { dragIdx = best; canvas.setPointerCapture(e.pointerId); }
-    });
-    canvas.addEventListener('pointermove', (e) => {
-      if (dragIdx < 0) return;
-      state.sim[key].quad[dragIdx] = getPos(e);
-      drawMeshEditor(key);
-    });
-    canvas.addEventListener('pointerup', () => { dragIdx = -1; });
-  }
-
-  function drawLetterhead(ctx, W, H, title, sub) {
-    ctx.fillStyle = '#0F172A'; ctx.fillRect(0, 0, W, H);
-    drawLogoCanvas(ctx, 24, 16, 78);
-    ctx.fillStyle = '#F59E0B'; ctx.font = 'bold 24px system-ui'; ctx.fillText('90 GRADOS — PRECISIÓN EN OBRA', 118, 44);
-    ctx.fillStyle = '#F8FAFC'; ctx.font = 'bold 17px system-ui'; ctx.fillText(title, 118, 70);
-    ctx.fillStyle = '#94A3B8'; ctx.font = '14px system-ui'; ctx.fillText(sub, 118, 92);
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#06B6D4'; ctx.font = 'bold 16px system-ui'; ctx.fillText(state.profile.nombre || state.profile.empresa || 'Profesional de Obra', W - 24, 46);
-    ctx.fillStyle = '#CBD5E1'; ctx.font = '14px system-ui'; ctx.fillText(new Date().toLocaleDateString('es-MX'), W - 24, 72);
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#F59E0B'; ctx.fillRect(0, 108, W, 4);
-    ctx.fillStyle = '#0B1220'; ctx.fillRect(0, H - 48, W, 48);
-    ctx.fillStyle = '#94A3B8'; ctx.font = 'bold 14px system-ui'; ctx.textAlign = 'center';
-    ctx.fillText('Documento técnico generado con 90 Grados — Herramienta de Precisión en Obra', W / 2, H - 18);
-    ctx.textAlign = 'left';
-  }
-
-  function renderPerspectiveSim(key) {
-    const cfg = state.sim[key];
-    if (!cfg.bgImg || !cfg.cropCanvas) { toast('Sube ambas fotos y ajusta el recorte limpio.'); return false; }
-    const out = $(`canvas-${P(key)}-final`), W = 1200, H = 900;
-    out.width = W; out.height = H;
-    const ctx = out.getContext('2d');
-    drawLetterhead(ctx, W, H, key === 'piso' ? 'FOTOMONTAJE DE PISO EN PERSPECTIVA' : 'FOTOMONTAJE DE PLAFÓN EN PERSPECTIVA', 'Proyección de muestra limpia sobre malla de 4 esquinas');
-
-    const ix = 28, iy = 126, iw = W - 56, ih = H - 190;
-    ctx.save(); roundRect(ctx, ix, iy, iw, ih, 12); ctx.clip();
-    const ir = cfg.bgImg.width / cfg.bgImg.height, dr = iw / ih;
-    let sx = 0, sy = 0, sw = cfg.bgImg.width, sh = cfg.bgImg.height;
-    if (ir > dr) { sw = cfg.bgImg.height * dr; sx = (cfg.bgImg.width - sw) / 2; } else { sh = cfg.bgImg.width / dr; sy = (cfg.bgImg.height - sh) / 2; }
-    ctx.drawImage(cfg.bgImg, sx, sy, sw, sh, ix, iy, iw, ih);
-
-    const pts = cfg.quad.map((p) => ({ x: ix + p.x * iw, y: iy + p.y * ih }));
-    const map = createHomographyMapper(pts[0], pts[1], pts[2], pts[3]);
-    const cols = parseInt($(`${P(key)}-sim-cols`).value, 10);
-    const rows = parseInt($(`${P(key)}-sim-rows`).value, 10);
-    const alpha = parseInt($(`${P(key)}-sim-alpha`).value, 10) / 100;
-    const grout = key === 'piso' ? $('piso-sim-grout').value : 'rgba(226,232,240,0.8)';
-    const S = cfg.cropCanvas.width;
-
-    ctx.save();
-    ctx.beginPath(); pts.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)); ctx.closePath(); ctx.clip();
-    ctx.globalAlpha = alpha;
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const p00 = map(c / cols, r / rows), p10 = map((c + 1) / cols, r / rows);
-        const p11 = map((c + 1) / cols, (r + 1) / rows), p01 = map(c / cols, (r + 1) / rows);
-        drawTriTex(ctx, cfg.cropCanvas, 0, 0, S, 0, S, S, p00.x, p00.y, p10.x, p10.y, p11.x, p11.y);
-        drawTriTex(ctx, cfg.cropCanvas, 0, 0, S, S, 0, S, p00.x, p00.y, p11.x, p11.y, p01.x, p01.y);
-      }
-    }
-    ctx.globalCompositeOperation = 'multiply';
-    ctx.globalAlpha = 0.36;
-    ctx.drawImage(cfg.bgImg, sx, sy, sw, sh, ix, iy, iw, ih);
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = 0.9;
-    ctx.strokeStyle = grout; ctx.lineWidth = 2;
-    for (let c = 0; c <= cols; c++) {
-      const a = map(c / cols, 0), b = map(c / cols, 1);
-      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-    }
-    for (let r = 0; r <= rows; r++) {
-      const a = map(0, r / rows), b = map(1, r / rows);
-      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-    }
-    ctx.restore();
-
-    const tx = ix + iw - 170, ty = iy + 16;
-    ctx.fillStyle = 'rgba(15,23,42,0.88)'; roundRect(ctx, tx - 6, ty - 6, 152, 166, 8); ctx.fill();
-    ctx.drawImage(cfg.cropCanvas, tx, ty, 140, 140);
-    ctx.fillStyle = '#F8FAFC'; ctx.font = 'bold 12px system-ui'; ctx.fillText('MUESTRA AISLADA', tx + 14, ty + 153);
-    ctx.restore();
-
-    $(`${P(key)}-sim-output`).classList.remove('hidden');
-    toast('Fotomontaje membretado listo');
-    return true;
-  }
-
-  function renderCatDecor() {
-    const out = $('canvas-cat-final'), W = 1200, H = 900;
-    out.width = W; out.height = H;
-    const ctx = out.getContext('2d');
-    const des = CATALOG.find((d) => d.id === state.selectedCatalog) || CATALOG[0];
-    drawLetterhead(ctx, W, H, `DISEÑO DECORATIVO: ${des.name.toUpperCase()}`, des.desc);
-
-    const ix = 28, iy = 126, iw = W - 56, ih = H - 190;
-    ctx.save(); roundRect(ctx, ix, iy, iw, ih, 12); ctx.clip();
-    if (state.sim.cat.bgImg) {
-      const im = state.sim.cat.bgImg, ir = im.width / im.height, dr = iw / ih;
-      let sx = 0, sy = 0, sw = im.width, sh = im.height;
-      if (ir > dr) { sw = im.height * dr; sx = (im.width - sw) / 2; } else { sh = im.width / dr; sy = (im.height - sh) / 2; }
-      ctx.drawImage(im, sx, sy, sw, sh, ix, iy, iw, ih);
-    } else {
-      const g = ctx.createLinearGradient(0, iy, 0, iy + ih); g.addColorStop(0, '#334155'); g.addColorStop(1, '#0F172A');
-      ctx.fillStyle = g; ctx.fillRect(ix, iy, iw, ih);
-    }
-
-    const pts = state.sim.cat.quad.map((p) => ({ x: ix + p.x * iw, y: iy + p.y * ih }));
-    const map = createHomographyMapper(pts[0], pts[1], pts[2], pts[3]);
-    const led = $('cat-led-color').value, glow = parseInt($('cat-led-glow').value, 10) / 100;
-
-    const polyUV = (arr, fill, stroke, lw = 4) => {
-      ctx.beginPath();
-      arr.forEach(([u, v], idx) => { const p = map(u, v); idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y); });
-      ctx.closePath();
-      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
-      if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
-    };
-
-    ctx.save();
-    ctx.shadowColor = led; ctx.shadowBlur = 32 * glow;
-    if (des.id === 'cajillo') {
-      polyUV([[0, 0], [1, 0], [1, 1], [0, 1]], 'rgba(241,245,249,0.88)', null);
-      ctx.globalCompositeOperation = 'screen';
-      polyUV([[0.18, 0.2], [0.82, 0.2], [0.82, 0.8], [0.18, 0.8]], `rgba(255,255,255,${0.25 * glow})`, led, 6);
-    } else if (des.id === 'isla') {
-      polyUV([[0.12, 0.14], [0.88, 0.14], [0.88, 0.86], [0.12, 0.86]], 'rgba(248,250,252,0.92)', led, 7);
-    } else if (des.id === 'reticula') {
-      for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) {
-        polyUV([[c / 4 + 0.02, r / 3 + 0.03], [(c + 1) / 4 - 0.02, r / 3 + 0.03], [(c + 1) / 4 - 0.02, (r + 1) / 3 - 0.03], [c / 4 + 0.02, (r + 1) / 3 - 0.03]], 'rgba(241,245,249,0.84)', '#334155', 3);
-      }
-    } else if (des.id === 'boveda') {
-      polyUV([[0.05, 0.08], [0.95, 0.08], [0.95, 0.92], [0.05, 0.92]], 'rgba(226,232,240,0.78)', led, 6);
-    } else {
-      for (let k = 0; k < 5; k++) {
-        const y0 = k / 5 + 0.03, y1 = y0 + 0.11;
-        polyUV([[0.04, y0], [0.96, y0], [0.96, y1], [0.04, y1]], 'rgba(180,83,9,0.92)', '#F59E0B', 2);
-      }
-    }
-    ctx.restore(); ctx.restore();
-    $('cat-output').classList.remove('hidden');
-    toast('Propuesta decorativa lista');
-    return true;
-  }
-
-  const formatAiText = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\n/g, '<br>');
-
-  async function reviewSimWithAI(key, canvasId, outputWrapId, contextPrompt) {
-    const ready = key === 'cat' ? renderCatDecor() : renderPerspectiveSim(key);
-    if (!ready) return;
-    const wrap = $(outputWrapId);
-    let box = $(`ai-review-${key}`);
-    if (!box) {
-      box = document.createElement('div');
-      box.id = `ai-review-${key}`;
-      box.className = 'status-banner status-info mt-sm';
-      box.style.textAlign = 'left';
-      wrap.appendChild(box);
-    }
-    box.innerHTML = '<strong>Revisión técnica con IA:</strong> analizando tu fotomontaje...';
-    try {
-      const dataUrl = $(canvasId).toDataURL('image/jpeg', 0.85);
-      const res = await callConstructionAI({ prompt: contextPrompt, imageBase64: dataUrl });
-      box.innerHTML = `<strong>Revisión técnica con IA</strong><br>${formatAiText(res.text || 'La IA no devolvió comentarios.')}`;
-      toast('Revisión con IA lista');
-    } catch (err) {
-      box.textContent = err.message;
-      toast(err.message);
-    }
-  }
-
-  /* ==========================================================================
-     7. MÓDULO 3: MUROS, BOQUILLAS, COLUMNAS Y FOTO CALIBRADA (SHOELACE)
-     ========================================================================== */
-  function recalcMuros() {
-    const crit = document.querySelector('input[name="muro-criterio"]:checked').value;
-    const sumCols = $('col-sumar-acabado').checked;
-    const bruta = state.murosItems.reduce((a, m) => a + m.area, 0);
-    const vanosA = state.vanosItems.reduce((a, v) => a + v.areaTotal, 0);
-    const mlBoq = state.vanosItems.reduce((a, v) => a + v.boquillaTotal, 0);
-    const colA = state.colsItems.reduce((a, c) => a + c.areaLateral, 0);
-    const colV = state.colsItems.reduce((a, c) => a + c.volumen, 0);
-    const colAr = state.colsItems.reduce((a, c) => a + c.aristasMl, 0);
-    const desc = crit === 'descontar' ? vanosA : 0;
-    const neta = Math.max(0, bruta - desc) + (sumCols ? colA : 0);
-    const r = {
-      type: 'muros', timestamp: Date.now(), criterio: crit, sumarCols: sumCols,
-      areaBrutaMuros: bruta, areaDescontada: desc, areaCols: colA, volCols: colV,
-      mlBoquillas: mlBoq, totalEsquinerosMl: mlBoq + colAr,
-      piezasEsquinero: Math.ceil((mlBoq + colAr) / 2.44), areaTotalAcabados: neta,
-      litrosPintura: Math.ceil((neta * 2) / 9), bultosYeso: Math.ceil(neta / 10),
-      muros: [...state.murosItems], vanos: [...state.vanosItems], cols: [...state.colsItems]
-    };
-    state.lastMuros = r;
-    $('muros-metrics-grid').innerHTML = `
-      <div class="metric-item"><span class="m-label">Muros Brutos</span><span class="m-val">${dispArea(bruta)}</span></div>
-      <div class="metric-item"><span class="m-label">Descuento Vanos</span><span class="m-val">${dispArea(desc)}</span></div>
-      <div class="metric-item highlight"><span class="m-label">Total Netos</span><span class="m-val">${dispArea(neta)}</span></div>
-      <div class="metric-item highlight"><span class="m-label">Boquillas</span><span class="m-val">${dispLen(mlBoq)}</span></div>
-      <div class="metric-item"><span class="m-label">Área Columnas</span><span class="m-val">${dispArea(colA)}</span></div>
-      <div class="metric-item"><span class="m-label">Concreto Cols.</span><span class="m-val">${dispVol(colV)}</span></div>
-    `;
-    $('muros-yields').innerHTML = `<ul>
-      <li>Pintura (2 manos): <strong>~${r.litrosPintura} L</strong> (${fmt(r.litrosPintura * 0.264, 1)} gal)</li>
-      <li>Yeso / Pasta (40 kg): <strong>~${r.bultosYeso} bultos</strong></li>
-      <li>Esquineros (2.44 m / 8'): <strong>${dispLen(r.totalEsquinerosMl)}</strong> (~${r.piezasEsquinero} pzas)</li>
-    </ul>`;
-  }
-
-  function renderMurosLists() {
-    $('lista-muros').innerHTML = state.murosItems.map((m, i) => `<div class="item-chip"><span><strong>${esc(m.nombre)}</strong> = ${dispArea(m.area)}</span><button type="button" data-dm="${i}">Quitar</button></div>`).join('') || '<p class="small-note">Sin muros agregados.</p>';
-    $('lista-vanos').innerHTML = state.vanosItems.map((v, i) => `<div class="item-chip"><span><strong>${esc(v.nombre)}</strong> x${v.cant} | Boq: ${dispLen(v.boquillaTotal)}</span><button type="button" data-dv="${i}">Quitar</button></div>`).join('') || '<p class="small-note">Sin vanos.</p>';
-    $('lista-cols').innerHTML = state.colsItems.map((c, i) => `<div class="item-chip"><span><strong>Col. ${c.tipo}</strong> x${c.cant} | ${dispArea(c.areaLateral)} | ${dispVol(c.volumen)}</span><button type="button" data-dc="${i}">Quitar</button></div>`).join('') || '<p class="small-note">Sin columnas.</p>';
-    $('lista-muros').querySelectorAll('[data-dm]').forEach((b) => { b.onclick = () => { state.murosItems.splice(+b.dataset.dm, 1); renderMurosLists(); recalcMuros(); }; });
-    $('lista-vanos').querySelectorAll('[data-dv]').forEach((b) => { b.onclick = () => { state.vanosItems.splice(+b.dataset.dv, 1); renderMurosLists(); recalcMuros(); }; });
-    $('lista-cols').querySelectorAll('[data-dc]').forEach((b) => { b.onclick = () => { state.colsItems.splice(+b.dataset.dc, 1); renderMurosLists(); recalcMuros(); }; });
-  }
-
-  function drawCalibCanvas() {
-    const c = $('canvas-muro-foto'), cp = state.calibPhoto;
-    if (!cp.img) { c.width = 640; c.height = 340; const x = c.getContext('2d'); x.fillStyle = '#0B1220'; x.fillRect(0, 0, 640, 340); x.fillStyle = '#94A3B8'; x.font = 'bold 17px system-ui'; x.textAlign = 'center'; x.fillText('Sube una foto frontal del muro', 320, 175); return; }
-    const s = Math.min(1, 900 / cp.img.width);
-    c.width = Math.round(cp.img.width * s); c.height = Math.round(cp.img.height * s);
-    const x = c.getContext('2d'); x.drawImage(cp.img, 0, 0, c.width, c.height);
-    if (cp.refPts.length === 2) { x.strokeStyle = '#06B6D4'; x.lineWidth = 4; x.beginPath(); x.moveTo(cp.refPts[0].x, cp.refPts[0].y); x.lineTo(cp.refPts[1].x, cp.refPts[1].y); x.stroke(); }
-    cp.refPts.forEach((p, idx) => { x.fillStyle = '#06B6D4'; x.beginPath(); x.arc(p.x, p.y, 12, 0, Math.PI * 2); x.fill(); x.fillStyle = '#0F172A'; x.font = 'bold 12px sans-serif'; x.textAlign = 'center'; x.fillText(`R${idx + 1}`, p.x, p.y + 4); });
-    if (cp.wallPts.length) {
-      x.strokeStyle = '#F59E0B'; x.lineWidth = 4; x.beginPath(); cp.wallPts.forEach((p, i) => i ? x.lineTo(p.x, p.y) : x.moveTo(p.x, p.y));
-      if (cp.wallPts.length === 4) { x.closePath(); x.fillStyle = 'rgba(245,158,11,0.22)'; x.fill(); }
-      x.stroke();
-      cp.wallPts.forEach((p, idx) => { x.fillStyle = '#F59E0B'; x.beginPath(); x.arc(p.x, p.y, 12, 0, Math.PI * 2); x.fill(); x.fillStyle = '#0F172A'; x.font = 'bold 12px sans-serif'; x.textAlign = 'center'; x.fillText(String(idx + 1), p.x, p.y + 4); });
-    }
-    updateCalibStatus();
-  }
-
-  function updateCalibStatus() {
-    const cp = state.calibPhoto, st = $('calib-status'), box = $('foto-muro-result');
-    if (!cp.img) { st.className = 'status-banner status-info mt-sm'; st.textContent = 'Sube una foto para calibrar.'; box.classList.add('hidden'); return; }
-    if (cp.refPts.length < 2) { st.className = 'status-banner status-info mt-sm'; st.textContent = `Paso 1: Toca 2 puntos de referencia (${cp.refPts.length}/2).`; box.classList.add('hidden'); return; }
-    if (cp.wallPts.length < 4) { st.className = 'status-banner status-warn mt-sm'; st.textContent = `Paso 2: Toca 4 esquinas del muro (${cp.wallPts.length}/4).`; box.classList.add('hidden'); return; }
-    const refM = Math.max(0.05, inToM(parseFloat($('ref-meters').value) || 0.28));
-    const px = Math.hypot(cp.refPts[1].x - cp.refPts[0].x, cp.refPts[1].y - cp.refPts[0].y);
-    if (px < 5) return;
-    const mPx = refM / px, pts = cp.wallPts.map((p) => ({ x: p.x * mPx, y: p.y * mPx }));
-    let sum = 0; for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; sum += pts[i].x * pts[j].y - pts[j].x * pts[i].y; }
-    const areaM2 = Math.abs(sum) / 2;
-    const estW = Math.max(...pts.map((p) => p.x)) - Math.min(...pts.map((p) => p.x));
-    const estH = Math.max(...pts.map((p) => p.y)) - Math.min(...pts.map((p) => p.y));
-    cp.lastResult = { areaM2, estW, estH };
-    st.className = 'status-banner status-ok mt-sm'; st.textContent = `Área calibrada: ${dispArea(areaM2)}`;
-    $('foto-muro-metrics').innerHTML = `
-      <div class="metric-item highlight"><span class="m-label">Área (Shoelace)</span><span class="m-val">${dispArea(areaM2)}</span></div>
-      <div class="metric-item"><span class="m-label">Ancho aprox.</span><span class="m-val">${dispLen(estW)}</span></div>
-      <div class="metric-item"><span class="m-label">Alto aprox.</span><span class="m-val">${dispLen(estH)}</span></div>
-    `;
-    box.classList.remove('hidden');
-  }
-
-  /* ==========================================================================
-     8. CONSEJOS CONTEXTUALES, HISTORIAL E INFORME MEMBRETADO
-     ========================================================================== */
-  function openContextualTips() {
-    const crit = state.history.find((h) => h.descuadreMaxCm > 3);
-    const v = state.currentView, sub = state.currentSubtab;
-    let title = 'Consejos Técnicos', body = '';
-
-    if (v === 'view-piso' && sub === 'piso-sim') {
-      title = 'Consejos: Fotomontaje de Piso';
-      body = `<h4>Cómo lograr un montaje realista</h4><ul><li>En el recortador, haz zoom sobre el centro de la loseta para quitar dedos o bordes.</li><li>Coloca los nodos 1 y 2 en los extremos del fondo del piso y los nodos 3 y 4 abajo frente a la cámara.</li><li>Ajusta opacidad al 80-90% para conservar las sombras reales del cuarto.</li></ul>`;
-    } else if (v === 'view-piso') {
-      title = 'Consejos: Descuadre y Colocación de Piso';
-      body = `<h4>Reglas de oro en piso</h4><ul><li>Nunca arranques pegando contra un muro chueco; corre tu <strong>Hilo Maestro</strong> a 90° en la zona más visible.</li><li>Para porcelanato 60×60 cm (24"×24") o duela, usa doble encolado (en firme y espalda de pieza) y niveladores.</li><li>Paso a paso aprendiz: 1) Barre y humedece firme. 2) Presenta en seco. 3) Peina adhesivo en un solo sentido con llana dentada.</li></ul>`;
-    } else if (v === 'view-plafon' && (sub === 'plafon-sim' || sub === 'plafon-cat')) {
-      title = 'Consejos: Simulación y Catálogo de Plafón';
-      body = `<h4>Integración visual en techo</h4><ul><li>Arrastra las 4 esquinas siguiendo la línea real de las trabes o muros superiores.</li><li>Usa tonos LED cálidos (3000K) en recámaras o salas y luz neutra (4500K) en cocinas y oficinas.</li></ul>`;
-    } else if (v === 'view-plafon') {
-      title = 'Consejos: Falso Plafón y Tablaroca';
-      body = `<h4>Control Anti-Cuchillas y Niveles</h4><ul><li>Evita recortes perimetrales menores a 15 cm (6") desplazando medio módulo desde el Eje Maestro.</li><li>Traza primero el perímetro con nivel láser o manguera antes de fijar ángulos perimetrales.</li><li>Cuatrapea las juntas de tablaroca para evitar fisuras en el encintado con Redimix.</li></ul>`;
-    } else if (v === 'view-muros' && sub === 'muros-foto') {
-      title = 'Consejos: Foto Calibrada de Muro';
-      body = `<h4>Máxima precisión fotográfica</h4><ul><li>Toma la foto lo más frontal posible al muro (sin inclinación lateral).</li><li>Coloca la referencia (hoja carta o flexómetro) pegada al mismo plano de la pared.</li></ul>`;
-    } else if (v === 'view-muros') {
-      title = 'Consejos: Muros, Boquillas y Columnas';
-      body = `<h4>Acuerdo de obra y precisión</h4><ul><li>Define con tu cliente si el presupuesto es <strong>descontando vanos</strong> o <strong>parejo</strong> antes de empezar.</li><li>Refuerza esquinas de vanos y columnas cuadradas con esquinero metálico o plástico.</li></ul>`;
-    } else if (v === 'view-historial') {
-      title = 'Consejos: Historial y Reportes';
-      body = `<h4>Ahorra tiempo en cuartos repetitivos</h4><ul><li>Usa el botón <strong>Duplicar</strong> en cuartos tipo o departamentos iguales para no capturar todo desde cero.</li></ul>`;
-    } else {
-      title = 'Consejos Rápidos — 90 Grados';
-      body = `<h4>Guía rápida de uso</h4><ul><li>Mide los 4 lados y las 2 diagonales en cruz para conocer el descuadre real antes de comprar material.</li><li>Usa el botón <strong>m/cm ↔ ft/in</strong> si trabajas con pulgadas o formatos estadounidenses.</li><li>Con internet, toca <strong>IA de Obra</strong> arriba a la derecha para consultar dudas técnicas.</li></ul>`;
-    }
-
-    $('tips-title').textContent = title;
-    $('tips-content').innerHTML = `${crit ? `<div class="status-banner status-crit">Alerta reciente: Se registró un descuadre de ${dispSmall(crit.descuadreMaxCm, 1)} en "${esc(crit.title)}". Prevé 15% de merma.</div>` : ''}${body}`;
-    $('tips-modal').classList.remove('hidden');
-  }
-
-  function pushHistory(entry) {
-    state.history.unshift(entry);
-    if (state.history.length > 40) state.history = state.history.slice(0, 40);
-    writeLS(KEYS.HISTORY, state.history);
-    renderHistory();
-  }
-
-  function renderHistory() {
-    const el = $('history-list');
-    if (!state.history.length) { el.innerHTML = '<div class="card"><p class="muted-text">Aún no hay mediciones guardadas.</p></div>'; return; }
-    el.innerHTML = state.history.map((h, idx) => `
-      <div class="history-card">
-        <div class="history-top"><span class="hist-tag">${h.module.toUpperCase()}</span><small class="muted-text">${new Date(h.result.timestamp).toLocaleString('es-MX')}</small></div>
-        <strong>${esc(h.title)}</strong><p class="muted-text">${esc(h.summary)}</p>
-        <div class="hist-actions">
-          <button type="button" class="btn btn-primary small-btn" data-dup="${idx}">Duplicar</button>
-          <button type="button" class="btn btn-cyan small-btn" data-rpt="${idx}">Ver Informe</button>
-          <button type="button" class="btn btn-ghost small-btn" data-del="${idx}">Eliminar</button>
-        </div>
-      </div>`).join('');
-    el.querySelectorAll('[data-dup]').forEach((b) => { b.onclick = () => dupHistory(+b.dataset.dup); });
-    el.querySelectorAll('[data-rpt]').forEach((b) => { b.onclick = () => { state.activeReport = state.history[+b.dataset.rpt].result; $('client-prompt-modal').classList.remove('hidden'); }; });
-    el.querySelectorAll('[data-del]').forEach((b) => { b.onclick = () => { state.history.splice(+b.dataset.del, 1); writeLS(KEYS.HISTORY, state.history); renderHistory(); }; });
-  }
-
-  function dupHistory(idx) {
-    const h = state.history[idx]; if (!h) return;
-    const f = isImp() ? FT_PER_M : 1, smF = isImp() ? IN_PER_CM : 1, arF = isImp() ? FT2_PER_M2 : 1;
-    if (h.module === 'piso') {
-      $('piso-frente').value = (h.inputs.f * f).toFixed(2); $('piso-fondo').value = (h.inputs.c * f).toFixed(2);
-      $('piso-izq').value = (h.inputs.i * f).toFixed(2); $('piso-der').value = (h.inputs.d * f).toFixed(2);
-      $('piso-d1').value = (h.inputs.d1 * f).toFixed(2); $('piso-d2').value = (h.inputs.d2 * f).toFixed(2);
-      $('piso-formato').value = h.inputs.fmtVal;
-      $('piso-custom-dims').classList.toggle('hidden', h.inputs.fmtVal !== 'custom');
-      if (h.inputs.cw) $('piso-custom-w').value = (h.inputs.cw * smF).toFixed(1);
-      if (h.inputs.cl) $('piso-custom-l').value = (h.inputs.cl * smF).toFixed(1);
-      $('piso-caja-m2').value = h.inputs.cajaM2 ? (h.inputs.cajaM2 * arF).toFixed(2) : '';
-      $('piso-puertas').value = h.inputs.puertasM ? (h.inputs.puertasM * f).toFixed(2) : '';
-      $('piso-desnivel').value = h.inputs.desnivelCm ? (h.inputs.desnivelCm * smF).toFixed(1) : '';
-      navTo('view-piso'); switchSubtab('piso', 'piso-calc'); calculatePiso(false);
-    } else if (h.module === 'plafon') {
-      $('plaf-frente').value = (h.inputs.f * f).toFixed(2); $('plaf-fondo').value = (h.inputs.c * f).toFixed(2);
-      $('plaf-izq').value = (h.inputs.i * f).toFixed(2); $('plaf-der').value = (h.inputs.d * f).toFixed(2);
-      $('plaf-d1').value = (h.inputs.d1 * f).toFixed(2); $('plaf-d2').value = (h.inputs.d2 * f).toFixed(2);
-      $('plaf-sistema').value = h.inputs.sis; $('plaf-bastidor').value = h.inputs.bast;
-      navTo('view-plafon'); switchSubtab('plafon', 'plafon-calc'); calculatePlafon(false);
-    } else if (h.module === 'muros') {
-      state.murosItems = JSON.parse(JSON.stringify(h.inputs.muros || []));
-      state.vanosItems = JSON.parse(JSON.stringify(h.inputs.vanos || []));
-      state.colsItems = JSON.parse(JSON.stringify(h.inputs.cols || []));
-      if (h.inputs.criterio) {
-        const rad = document.querySelector(`input[name="muro-criterio"][value="${h.inputs.criterio}"]`);
-        if (rad) rad.checked = true;
-      }
-      if (typeof h.inputs.sumarCols === 'boolean') $('col-sumar-acabado').checked = h.inputs.sumarCols;
-      renderMurosLists(); recalcMuros(); navTo('view-muros'); switchSubtab('muros', 'muros-rapidas');
-    }
-    toast('Medición duplicada');
-  }
-
-  function renderReport(cli, esp) {
-    const r = state.activeReport; if (!r) return;
-    const now = new Date(), folio = `90G-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}-${String(now.getTime()).slice(-4)}`;
-    const fecha = now.toLocaleDateString('es-MX', { year: 'numeric', month: 'long', day: 'numeric' });
-    const prof = state.profile.nombre || 'Profesional de Obra', emp = state.profile.empresa || '90 Grados — Precisión en Obra';
-    const tel = [state.profile.tel, state.profile.telEmpresa].filter(Boolean).join(' / ') || 'Local';
-    let rows = '', diag = '', dict = '', wa = `*INFORME TÉCNICO 90 GRADOS*\nFolio: ${folio}\nFecha: ${fecha}\n`;
-    if (cli) wa += `Cliente: ${cli}\n`;
-    if (esp) wa += `Espacio: ${esp}\n`;
-
-    if (r.type === 'piso') {
-      diag = renderRoomSVG(r.geom, { light: true, tileW: r.tile.w / 100, tileL: r.tile.l / 100, mode: 'piso' });
-      rows = `<tr><th>Concepto</th><th>Resultado</th></tr>
-        <tr><td>Superficie real</td><td><strong>${dispArea(r.geom.area)}</strong></td></tr>
-        <tr><td>Descuadre máximo</td><td><strong>${dispSmall(r.geom.descuadreMaxCm, 1)}</strong> — ${esc(r.geom.status.label)}</td></tr>
-        <tr><td>Formato y merma (${r.mermaPct}%)</td><td>${esc(r.tile.name)} | ${r.piezas} pzas (${r.cajas} cajas)</td></tr>
-        <tr><td>Zoclo y adhesivo</td><td>Zoclo: ${dispLen(r.zocloMl)} | Adhesivo: ${r.sacos} sacos (20 kg) | Llana: ${esc(r.tile.llana)}</td></tr>`;
-      dict = `Superficie evaluada de ${dispArea(r.geom.area)} con descuadre máximo de ${dispSmall(r.geom.descuadreMaxCm, 1)}. Trazar Hilo Maestro y aplicar ${r.mermaPct}% de merma.`;
-      wa += `\n• Área: ${dispArea(r.geom.area)}\n• Descuadre: ${dispSmall(r.geom.descuadreMaxCm, 1)}\n• Material: ${r.piezas} pzas (${r.cajas} cajas)\n• Zoclo: ${dispLen(r.zocloMl)} | Adhesivo: ${r.sacos} sacos`;
-    } else if (r.type === 'plafon') {
-      diag = renderRoomSVG(r.geom, { light: true, mode: 'plafon', antiCut: r.antiCut });
-      rows = `<tr><th>Concepto</th><th>Resultado</th></tr>
-        <tr><td>Sistema</td><td><strong>${esc(r.sistemaNombre)}</strong></td></tr>
-        <tr><td>Superficie real</td><td><strong>${dispArea(r.geom.area)}</strong> | Descuadre: ${dispSmall(r.geom.descuadreMaxCm, 1)}</td></tr>
-        <tr><td>Anti-Cuchillas</td><td>Ancho: ${dispSmall(r.antiCut.x.edgeCm, 1)} | Largo: ${dispSmall(r.antiCut.y.edgeCm, 1)}</td></tr>
-        <tr><td>Materiales</td><td><ul>${r.materials.map((m) => `<li>${m}</li>`).join('')}</ul></td></tr>`;
-      dict = `Modulación simétrica Anti-Cuchillas con remates de ${dispSmall(r.antiCut.x.edgeCm, 1)} × ${dispSmall(r.antiCut.y.edgeCm, 1)}.`;
-      wa += `\n• ${r.sistemaNombre}: ${dispArea(r.geom.area)}\n• ${r.mainQtyLabel}: ${r.mainQtyVal}\n• Remates: ${dispSmall(r.antiCut.x.edgeCm, 1)} × ${dispSmall(r.antiCut.y.edgeCm, 1)}`;
-    } else {
-      diag = `<svg viewBox="0 0 500 130"><rect width="500" height="130" fill="#FFF"/><rect x="20" y="15" width="180" height="95" fill="#F8FAFC" stroke="#0F172A" stroke-width="2"/><rect x="65" y="38" width="50" height="45" fill="#FFF" stroke="#0284C7" stroke-dasharray="4 2"/><rect x="270" y="22" width="55" height="88" fill="#E2E8F0" stroke="#0F172A"/><circle cx="400" cy="66" r="38" fill="#E2E8F0" stroke="#0F172A"/></svg>`;
-      rows = `<tr><th>Concepto</th><th>Resultado</th></tr>
-        <tr><td>Criterio</td><td>${r.criterio === 'descontar' ? 'Descontando vanos' : 'Medir parejo'}</td></tr>
-        <tr><td>Área neta total</td><td><strong>${dispArea(r.areaTotalAcabados)}</strong> (Bruta ${dispArea(r.areaBrutaMuros)})</td></tr>
-        <tr><td>Boquillas y esquineros</td><td>Boquillas: ${dispLen(r.mlBoquillas)} | Total esquineros: ${dispLen(r.totalEsquinerosMl)} (~${r.piezasEsquinero} pzas)</td></tr>
-        <tr><td>Columnas</td><td>Área lateral: ${dispArea(r.areaCols)} | Concreto: ${dispVol(r.volCols)}</td></tr>`;
-      dict = `Cuantificación de ${dispArea(r.areaTotalAcabados)} netos, ${dispLen(r.mlBoquillas)} de boquillas y ${dispVol(r.volCols)} de concreto en columnas.`;
-      wa += `\n• Muros netos: ${dispArea(r.areaTotalAcabados)}\n• Boquillas: ${dispLen(r.mlBoquillas)}\n• Concreto cols.: ${dispVol(r.volCols)}`;
-    }
-    state.waText = wa;
-    $('report-sheet').innerHTML = `
-      <header class="rpt-header">
-        <div class="rpt-brand"><div style="width:52px;height:52px;">${getLogoSVG(52)}</div><div><h1>${esc(emp)}</h1><p><strong>Profesional:</strong> ${esc(prof)}</p><p><strong>Tel:</strong> ${esc(tel)}</p></div></div>
-        <div class="rpt-meta"><p><strong>FOLIO:</strong> ${folio}</p><p><strong>FECHA:</strong> ${fecha}</p></div>
-      </header>
-      <section class="rpt-client-box"><div><strong>Cliente:</strong> ${esc(cli || 'General')}</div><div><strong>Espacio:</strong> ${esc(esp || 'Área de obra')}</div></section>
-      <section class="rpt-diagram">${diag}</section>
-      <table class="rpt-table">${rows}</table>
-      <section class="rpt-dictamen"><strong>Dictamen Técnico:</strong> ${esc(dict)}</section>
-      <footer class="rpt-footer">Documento técnico generado con 90 Grados — Herramienta de Precisión en Obra</footer>`;
-    $('report-modal').classList.remove('hidden');
-  }
-
-  /* ==========================================================================
-     9. NAVEGACIÓN, EVENTOS Y ARRANQUE
-     ========================================================================== */
-  function navTo(viewId) {
-    state.currentView = viewId;
-    document.querySelectorAll('.module-view').forEach((v) => v.classList.toggle('active', v.id === viewId));
-    const activeBtn = document.querySelector(`#${viewId} .subtab-btn.active`);
-    state.currentSubtab = activeBtn ? activeBtn.dataset.subtab : '';
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }
-
-  function switchSubtab(group, panelId) {
-    state.currentSubtab = panelId;
-    const bar = document.querySelector(`.subtab-bar[data-group="${group}"]`);
-    if (!bar) return;
-    bar.querySelectorAll('.subtab-btn').forEach((b) => b.classList.toggle('active', b.dataset.subtab === panelId));
-    bar.parentElement.querySelectorAll('.subtab-panel').forEach((p) => p.classList.toggle('active', p.id === panelId));
-  }
-
-  function enterApp() {
-    $('splash-screen').classList.add('hidden');
-    $('onboarding-screen').classList.add('hidden');
-    $('lock-screen').classList.add('hidden');
-    $('app-shell').classList.remove('hidden');
-  }
-
-  function showLock() {
-    $('splash-screen').classList.add('hidden');
-    $('lock-screen').classList.remove('hidden');
-    state.pinBuffer = ''; state.bioAttempts = 0;
-    $('pin-dots').innerHTML = '<span class="pin-dot"></span>'.repeat(6);
-    const hasBio = state.security.bioEnabled && state.security.credId;
-    $('biometric-box').classList.toggle('hidden', !hasBio);
-    $('pin-pad-box').classList.toggle('hidden', hasBio);
-  }
-
-  function bindEvents() {
-    window.addEventListener('online', updateNetworkUI);
-    window.addEventListener('offline', updateNetworkUI);
-
-    $('btn-brand-home').onclick = () => navTo('view-home');
-    document.querySelectorAll('[data-nav]').forEach((b) => { b.onclick = () => navTo(b.dataset.nav); });
-    $('btn-go-settings').onclick = () => navTo('view-ajustes');
-    $('btn-open-tips').onclick = openContextualTips;
-    $('btn-open-ai').onclick = () => { renderChatLog(); $('ai-modal').classList.remove('hidden'); };
-
-    document.querySelectorAll('.unit-btn').forEach((b) => { b.onclick = () => setUnitSystem(b.dataset.unit); });
-    document.querySelectorAll('.subtab-bar .subtab-btn').forEach((b) => {
-      b.onclick = () => switchSubtab(b.closest('.subtab-bar').dataset.group, b.dataset.subtab);
-    });
-
-    $('onboarding-form').onsubmit = (e) => {
-      e.preventDefault();
-      state.profile = { nombre: $('ob-nombre').value.trim(), tel: $('ob-tel').value.trim(), empresa: $('ob-empresa').value.trim(), telEmpresa: $('ob-tel-empresa').value.trim() };
-      writeLS(KEYS.PROFILE, state.profile); writeLS(KEYS.ONBOARDED, true); syncCfgUI(); enterApp();
-    };
-    $('btn-ob-skip').onclick = () => { writeLS(KEYS.ONBOARDED, true); enterApp(); };
-
-    document.querySelectorAll('.keypad .key-btn').forEach((b) => {
-      b.onclick = () => {
-        const k = b.dataset.key;
-        if (k === 'clear') state.pinBuffer = ''; else if (k === 'back') state.pinBuffer = state.pinBuffer.slice(0, -1); else if (state.pinBuffer.length < 6) state.pinBuffer += k;
-        $('pin-dots').innerHTML = Array.from({ length: 6 }, (_, i) => `<span class="pin-dot ${i < state.pinBuffer.length ? 'filled' : ''}"></span>`).join('');
-      };
-    });
-    $('btn-switch-pin').onclick = () => { $('biometric-box').classList.add('hidden'); $('pin-pad-box').classList.remove('hidden'); };
-    $('btn-try-biometric').onclick = async () => {
-      if (await verifyWebAuthn()) enterApp();
-      else if (++state.bioAttempts >= 3) { $('biometric-box').classList.add('hidden'); $('pin-pad-box').classList.remove('hidden'); $('lock-status').textContent = 'Usa tu PIN.'; }
-      else $('bio-attempts-text').textContent = `Intento fallido (${3 - state.bioAttempts} restantes)`;
-    };
-    $('btn-pin-enter').onclick = async () => {
-      if (await hashPin(state.pinBuffer) === state.security.pinHash) enterApp();
-      else { state.pinBuffer = ''; $('lock-status').textContent = 'PIN incorrecto'; }
-    };
-
-    $('piso-formato').onchange = (e) => $('piso-custom-dims').classList.toggle('hidden', e.target.value !== 'custom');
-    $('btn-calc-piso').onclick = () => calculatePiso(true);
-    $('btn-piso-report').onclick = () => { state.activeReport = state.lastPiso; $('client-prompt-modal').classList.remove('hidden'); };
-    $('btn-calc-plafon').onclick = () => calculatePlafon(true);
-    $('btn-plafon-report').onclick = () => { state.activeReport = state.lastPlafon; $('client-prompt-modal').classList.remove('hidden'); };
-
-    attachQuadEditor('piso'); attachQuadEditor('plafon'); attachQuadEditor('cat');
-    $('piso-foto-area').onchange = (e) => { const f = e.target.files[0]; if (!f) return; $('piso-foto-area-name').textContent = f.name; loadFileImg(f, (im) => { state.sim.piso.bgImg = im; drawMeshEditor('piso'); }); };
-    $('piso-foto-pieza').onchange = (e) => { const f = e.target.files[0]; if (!f) return; $('piso-foto-pieza-name').textContent = f.name; loadFileImg(f, (im) => { state.sim.piso.rawTex = im; $('piso-crop-wrap').classList.remove('hidden'); updateSampleCrop('piso'); }); };
-    ['piso-crop-zoom', 'piso-crop-x', 'piso-crop-y'].forEach((id) => { $(id).oninput = () => updateSampleCrop('piso'); });
-    $('btn-render-piso-sim').onclick = () => renderPerspectiveSim('piso');
-    $('btn-dl-piso-sim').onclick = () => downloadDataUrl($('canvas-piso-final').toDataURL('image/png'), 'fotomontaje-piso-90g.png');
-    $('btn-ai-piso-sim').onclick = () => reviewSimWithAI('piso', 'canvas-piso-final', 'piso-sim-output', 'Revisa este fotomontaje de piso. Dime en máximo 120 palabras: (1) si la malla de 4 esquinas sigue bien la perspectiva real del cuarto, (2) si el tamaño de loseta y la opacidad se ven creíbles, (3) tres recomendaciones prácticas de colocación (dirección, junta, llana).');
-
-    $('plaf-foto-techo').onchange = (e) => { const f = e.target.files[0]; if (!f) return; $('plaf-foto-techo-name').textContent = f.name; loadFileImg(f, (im) => { state.sim.plafon.bgImg = im; drawMeshEditor('plafon'); }); };
-    $('plaf-foto-panel').onchange = (e) => { const f = e.target.files[0]; if (!f) return; $('plaf-foto-panel-name').textContent = f.name; loadFileImg(f, (im) => { state.sim.plafon.rawTex = im; $('plaf-crop-wrap').classList.remove('hidden'); updateSampleCrop('plafon'); }); };
-    ['plaf-crop-zoom', 'plaf-crop-x', 'plaf-crop-y'].forEach((id) => { $(id).oninput = () => updateSampleCrop('plafon'); });
-    $('btn-render-plaf-sim').onclick = () => renderPerspectiveSim('plafon');
-    $('btn-dl-plaf-sim').onclick = () => downloadDataUrl($('canvas-plaf-final').toDataURL('image/png'), 'fotomontaje-plafon-90g.png');
-    $('btn-ai-plaf-sim').onclick = () => reviewSimWithAI('plafon', 'canvas-plaf-final', 'plaf-sim-output', 'Revisa este fotomontaje de falso plafón. Dime en máximo 120 palabras: (1) si las 4 esquinas siguen la perspectiva del techo, (2) si la modulación se ve creíble, (3) tres recomendaciones prácticas de instalación (nivel, perimetral, anti-cuchillas).');
-
-    $('cat-foto-techo').onchange = (e) => { const f = e.target.files[0]; if (!f) return; $('cat-foto-techo-name').textContent = f.name; loadFileImg(f, (im) => { state.sim.cat.bgImg = im; drawMeshEditor('cat'); }); };
-    $('btn-render-cat').onclick = renderCatDecor;
-    $('btn-dl-cat-sim').onclick = () => downloadDataUrl($('canvas-cat-final').toDataURL('image/png'), `plafon-${state.selectedCatalog}-90g.png`);
-    $('btn-ai-cat-sim').onclick = () => reviewSimWithAI('cat', 'canvas-cat-final', 'cat-output', 'Revisa esta propuesta decorativa de plafón con luz LED. Dime en máximo 120 palabras: (1) si el diseño encaja con el techo de la foto, (2) qué temperatura de luz LED conviene, (3) tres recomendaciones de ejecución en tablaroca.');
-
-    document.querySelectorAll('input[name="muro-criterio"]').forEach((r) => { r.onchange = recalcMuros; });
-    $('col-sumar-acabado').onchange = recalcMuros;
-    $('col-tipo').onchange = (e) => { const r = e.target.value === 'redonda'; $('col-dims-cuad').classList.toggle('hidden', r); $('col-dims-red').classList.toggle('hidden', !r); };
-    $('btn-add-muro').onclick = () => {
-      const l = inToM(parseFloat($('muro-largo').value)), a = inToM(parseFloat($('muro-alto').value));
-      if (!(l > 0 && a > 0)) return toast('Medidas inválidas');
-      state.murosItems.push({ nombre: $('muro-nombre').value.trim() || `Muro ${state.murosItems.length + 1}`, largo: l, alto: a, area: l * a });
-      $('muro-nombre').value = ''; $('muro-largo').value = ''; $('muro-alto').value = '';
-      renderMurosLists(); recalcMuros();
-    };
-    $('btn-add-vano').onclick = () => {
-      const w = inToM(parseFloat($('vano-ancho').value)), h = inToM(parseFloat($('vano-alto').value)), k = Math.max(1, parseInt($('vano-cant').value, 10) || 1), t = $('vano-tipo').value;
-      if (!(w > 0 && h > 0)) return toast('Medidas inválidas');
-      state.vanosItems.push({ nombre: $('vano-nombre').value.trim() || t, tipo: t, cant: k, areaTotal: w * h * k, boquillaTotal: (t === 'puerta' ? 2 * h + w : 2 * h + 2 * w) * k });
-      renderMurosLists(); recalcMuros();
-    };
-    $('btn-add-col').onclick = () => {
-      const t = $('col-tipo').value, h = inToM(parseFloat($('col-alto').value)), k = Math.max(1, parseInt($('col-cant').value, 10) || 1);
-      if (!(h > 0)) return toast('Altura inválida');
-      let per = 0, sec = 0, ar = 0;
-      if (t === 'cuadrada') {
-        const a = inToM(parseFloat($('col-lado-a').value)), b = inToM(parseFloat($('col-lado-b').value));
-        if (!(a > 0 && b > 0)) return toast('Lados inválidos');
-        per = 2 * (a + b); sec = a * b; ar = 4 * h;
-      } else {
-        const d = inToM(parseFloat($('col-diametro').value));
-        if (!(d > 0)) return toast('Diámetro inválido');
-        per = Math.PI * d; sec = Math.PI * (d / 2) ** 2;
-      }
-      state.colsItems.push({ tipo: t, alto: h, cant: k, areaLateral: per * h * k, volumen: sec * h * k, aristasMl: ar * k });
-      renderMurosLists(); recalcMuros();
-    };
-    $('btn-muros-report').onclick = () => {
-      recalcMuros();
-      if (state.murosItems.length || state.colsItems.length) {
-        pushHistory({
-          id: `H-${Date.now()}`, module: 'muros',
-          title: `Muros ${dispArea(state.lastMuros.areaTotalAcabados)}`,
-          summary: `Boquillas: ${dispLen(state.lastMuros.mlBoquillas)}`,
-          descuadreMaxCm: 0,
-          inputs: {
-            criterio: state.lastMuros.criterio,
-            sumarCols: state.lastMuros.sumarCols,
-            muros: JSON.parse(JSON.stringify(state.murosItems)),
-            vanos: JSON.parse(JSON.stringify(state.vanosItems)),
-            cols: JSON.parse(JSON.stringify(state.colsItems))
-          },
-          result: state.lastMuros
+    return {
+      async listProjects() {
+        return tx("projects", "readonly", s => {
+          return new Promise((res, rej) => {
+            const r = s.getAll();
+            r.onsuccess = () => res(r.result || []);
+            r.onerror = () => rej(r.error);
+          });
+        });
+      },
+      async getProject(id) {
+        return tx("projects", "readonly", s => {
+          return new Promise((res, rej) => {
+            const r = s.get(id);
+            r.onsuccess = () => res(r.result);
+            r.onerror = () => rej(r.error);
+          });
+        });
+      },
+      async saveProject(p) {
+        return tx("projects", "readwrite", s => s.put(p));
+      },
+      async deleteProject(id) {
+        return tx("projects", "readwrite", s => s.delete(id));
+      },
+      async saveMedia(m) {
+        return tx("media", "readwrite", s => s.put(m));
+      },
+      async getMedia(id) {
+        return tx("media", "readonly", s => {
+          return new Promise((res, rej) => {
+            const r = s.get(id);
+            r.onsuccess = () => res(r.result);
+            r.onerror = () => rej(r.error);
+          });
+        });
+      },
+      async clearAll() {
+        const db = await open();
+        return new Promise((res, rej) => {
+          const t = db.transaction(["projects", "media"], "readwrite");
+          t.objectStore("projects").clear();
+          t.objectStore("media").clear();
+          t.oncomplete = () => res();
+          t.onerror = () => rej(t.error);
         });
       }
-      state.activeReport = state.lastMuros; $('client-prompt-modal').classList.remove('hidden');
     };
+  })();
 
-    $('foto-muro-input').onchange = (e) => { const f = e.target.files[0]; if (!f) return; $('foto-muro-name').textContent = f.name; loadFileImg(f, (im) => { state.calibPhoto = { img: im, refPts: [], wallPts: [], lastResult: null }; drawCalibCanvas(); }); };
-    $('ref-preset').onchange = (e) => { if (e.target.value !== 'custom') $('ref-meters').value = isImp() ? (parseFloat(e.target.value) * FT_PER_M).toFixed(2) : e.target.value; updateCalibStatus(); };
-    $('ref-meters').oninput = updateCalibStatus;
-    $('canvas-muro-foto').addEventListener('pointerdown', (e) => {
-      const cp = state.calibPhoto; if (!cp.img) return;
-      const c = $('canvas-muro-foto'), r = c.getBoundingClientRect();
-      const pt = { x: (e.clientX - r.left) * (c.width / r.width), y: (e.clientY - r.top) * (c.height / r.height) };
-      if (cp.refPts.length < 2) cp.refPts.push(pt); else if (cp.wallPts.length < 4) cp.wallPts.push(pt);
-      drawCalibCanvas();
-    });
-    $('btn-foto-undo').onclick = () => { const cp = state.calibPhoto; if (cp.wallPts.length) cp.wallPts.pop(); else cp.refPts.pop(); drawCalibCanvas(); };
-    $('btn-foto-reset').onclick = () => { state.calibPhoto.refPts = []; state.calibPhoto.wallPts = []; drawCalibCanvas(); };
-    $('btn-foto-to-list').onclick = () => {
-      const r = state.calibPhoto.lastResult; if (!r) return;
-      state.murosItems.push({ nombre: `Muro Foto ${state.murosItems.length + 1}`, largo: r.estW, alto: r.estH, area: r.areaM2 });
-      renderMurosLists(); recalcMuros(); switchSubtab('muros', 'muros-rapidas'); toast('Agregado');
-    };
-    $('btn-foto-report').onclick = () => {
-      const r = state.calibPhoto.lastResult; if (!r) return;
-      const sM = state.murosItems, sV = state.vanosItems, sC = state.colsItems, sL = state.lastMuros;
-      state.murosItems = [{ nombre: 'Muro Foto Calibrada', largo: r.estW, alto: r.estH, area: r.areaM2 }];
-      state.vanosItems = []; state.colsItems = [];
-      recalcMuros();
-      const rptCopy = state.lastMuros;
-      state.murosItems = sM; state.vanosItems = sV; state.colsItems = sC; state.lastMuros = sL;
-      renderMurosLists(); recalcMuros();
-      state.activeReport = rptCopy; $('client-prompt-modal').classList.remove('hidden');
-    };
+  /* =========================================================
+     Estado global del proyecto
+     ========================================================= */
+  const State = {
+    project: null,           // { id, name, formatId, tracks, createdAt, updatedAt }
+    mediaCache: new Map(),   // id -> { blob, url, type, duration?, width?, height? }
+    history: [],             // snapshots para deshacer
+    historyIndex: -1,
+    playing: false,
+    currentTime: 0,
+    selectedClipId: null,
+    timelineZoom: 80,        // px por segundo
+    previewQuality: "medium",
+    exportAbort: null
+  };
 
-    $('ai-chat-form').onsubmit = async (e) => {
-      e.preventDefault();
-      const q = $('ai-input').value.trim(); if (!q) return;
-      $('ai-input').value = '';
-      state.chat.push({ role: 'user', text: q }); renderChatLog();
-      if (!isConstructionDomain(q)) {
-        state.chat.push({ role: 'ai', text: AI_REFUSAL }); writeLS(KEYS.CHAT, state.chat); renderChatLog(); return;
-      }
-      try {
-        const res = await callConstructionAI({ prompt: q, history: state.chat.slice(-9, -1) });
-        state.chat.push({ role: 'ai', text: res.text });
-      } catch (err) {
-        state.chat.push({ role: 'ai', text: `Aviso: ${err.message}` });
-      }
-      writeLS(KEYS.CHAT, state.chat.slice(-30)); renderChatLog();
+  function newProject(name = "Sin título", formatId = "shorts") {
+    return {
+      id: uid(),
+      name,
+      formatId,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      tracks: {
+        video: [],
+        audio: [],
+        text: []
+      },
+      aiNote: false
     };
-    $('btn-clear-chat').onclick = () => { state.chat = []; writeLS(KEYS.CHAT, []); renderChatLog(); };
-
-    document.querySelectorAll('#theme-selector .theme-card').forEach((b) => { b.onclick = () => applyTheme(b.dataset.theme); });
-    $('cfg-ai-provider').onchange = (e) => $('cfg-ai-url-wrap').classList.toggle('hidden', e.target.value !== 'custom');
-    $('btn-save-ai').onclick = () => {
-      state.aiCfg = { provider: $('cfg-ai-provider').value, apiKey: $('cfg-ai-key').value.trim(), customUrl: $('cfg-ai-url').value.trim() };
-      writeLS(KEYS.AI, state.aiCfg); toast('Configuración IA guardada localmente');
-    };
-    $('profile-form').onsubmit = (e) => {
-      e.preventDefault();
-      state.profile = { nombre: $('cfg-nombre').value.trim(), tel: $('cfg-tel').value.trim(), empresa: $('cfg-empresa').value.trim(), telEmpresa: $('cfg-tel-empresa').value.trim() };
-      writeLS(KEYS.PROFILE, state.profile); toast('Membrete actualizado');
-    };
-    $('cfg-lock-enabled').onchange = (e) => {
-      if (e.target.checked && !state.security.pinHash) { e.target.checked = false; return toast('Crea primero un PIN'); }
-      state.security.lockEnabled = e.target.checked; writeLS(KEYS.SECURITY, state.security);
-    };
-    $('cfg-bio-enabled').onchange = async (e) => {
-      if (e.target.checked) {
-        if (!state.security.pinHash) { e.target.checked = false; return toast('Guarda un PIN primero'); }
-        const res = await registerWebAuthn();
-        if (res.ok) { state.security.bioEnabled = true; state.security.credId = res.credId; writeLS(KEYS.SECURITY, state.security); toast('Biometría activada'); }
-        else { e.target.checked = false; $('sec-msg').textContent = res.msg; }
-      } else { state.security.bioEnabled = false; writeLS(KEYS.SECURITY, state.security); }
-    };
-    $('btn-save-pin').onclick = async () => {
-      const p1 = $('cfg-pin-new').value.trim(), p2 = $('cfg-pin-confirm').value.trim();
-      if (!/^\d{4,6}$/.test(p1) || p1 !== p2) { $('sec-msg').textContent = 'PIN de 4-6 dígitos que coincida.'; return; }
-      state.security.pinHash = await hashPin(p1); state.security.lockEnabled = true; writeLS(KEYS.SECURITY, state.security);
-      $('cfg-lock-enabled').checked = true; $('cfg-pin-new').value = ''; $('cfg-pin-confirm').value = ''; $('sec-msg').textContent = 'PIN SHA-256 guardado.';
-    };
-
-    $('btn-dl-icon-192').onclick = () => downloadDataUrl(state.icons.png192, 'icon-192.png');
-    $('btn-dl-icon-512').onclick = () => downloadDataUrl(state.icons.png512, 'icon-512.png');
-    $('btn-open-privacy').onclick = () => {
-      $('info-modal-title').textContent = 'Privacidad Online y Offline';
-      $('info-modal-body').innerHTML = `<p>Todos tus membretes, medidas, presupuestos y fotos permanecen <strong>únicamente en tu teléfono</strong>.</p><ul><li><strong>Sin internet:</strong> Ningún dato sale del dispositivo.</li><li><strong>Con internet:</strong> Solo si tú pulsas \"IA de Obra\" o \"Revisar con IA\", se envía esa consulta/imagen a Google Gemini (o al proveedor que configures).</li><li><strong>Plan gratis de Gemini:</strong> Google puede usar lo que envías para mejorar sus productos. No envíes datos ni fotos privadas de clientes.</li></ul>`;
-      $('info-modal').classList.remove('hidden');
-    };
-    $('btn-open-install').onclick = () => {
-      $('info-modal-title').textContent = 'Instalación y Empaquetado';
-      $('info-modal-body').innerHTML = `<ul><li><strong>Android Chrome:</strong> Menú ⋮ → Instalar aplicación.</li><li><strong>iOS Safari:</strong> Compartir → Agregar a inicio.</li><li><strong>Huawei:</strong> Menú → Agregar a pantalla de inicio.</li><li><strong>APK / IPA:</strong> Descarga <code>icon-192.png</code> e <code>icon-512.png</code> y empaqueta con PWABuilder o Capacitor.</li></ul>`;
-      $('info-modal').classList.remove('hidden');
-    };
-
-    $('btn-clear-history').onclick = () => { state.history = []; writeLS(KEYS.HISTORY, []); renderHistory(); };
-    $('client-prompt-form').onsubmit = (e) => { e.preventDefault(); $('client-prompt-modal').classList.add('hidden'); renderReport($('rpt-cliente').value.trim(), $('rpt-espacio').value.trim()); };
-    $('btn-print-pdf').onclick = () => window.print();
-    $('btn-share-wa').onclick = () => window.open(`https://wa.me/?text=${encodeURIComponent(state.waText)}`, '_blank', 'noopener');
-    document.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => $(b.dataset.close).classList.add('hidden'); });
   }
 
-  function syncCfgUI() {
-    $('cfg-nombre').value = state.profile.nombre || '';
-    $('cfg-tel').value = state.profile.tel || '';
-    $('cfg-empresa').value = state.profile.empresa || '';
-    $('cfg-tel-empresa').value = state.profile.telEmpresa || '';
-    $('cfg-lock-enabled').checked = !!state.security.lockEnabled;
-    $('cfg-bio-enabled').checked = !!state.security.bioEnabled;
-    $('cfg-ai-provider').value = state.aiCfg.provider || 'gemini';
-    $('cfg-ai-key').value = state.aiCfg.apiKey || '';
-    $('cfg-ai-url').value = state.aiCfg.customUrl || '';
-    $('cfg-ai-url-wrap').classList.toggle('hidden', state.aiCfg.provider !== 'custom');
+  function cloneProject(p) {
+    return JSON.parse(JSON.stringify(p));
   }
 
-  function renderCatalogCards() {
-    const thumbs = {
-      cajillo: '<svg viewBox="0 0 120 70"><rect width="120" height="70" fill="#1E293B"/><rect x="10" y="10" width="100" height="50" fill="#E2E8F0"/><rect x="24" y="20" width="72" height="30" fill="#64748B" stroke="#FDE68A" stroke-width="2.5"/></svg>',
-      isla: '<svg viewBox="0 0 120 70"><rect width="120" height="70" fill="#334155"/><rect x="26" y="16" width="68" height="38" fill="#F8FAFC" stroke="#FDE68A" stroke-width="3"/></svg>',
-      reticula: '<svg viewBox="0 0 120 70"><rect width="120" height="70" fill="#475569"/><g fill="#F1F5F9" stroke="#1E293B" stroke-width="2"><rect x="12" y="10" width="28" height="22"/><rect x="46" y="10" width="28" height="22"/><rect x="80" y="10" width="28" height="22"/><rect x="12" y="38" width="28" height="22"/><rect x="46" y="38" width="28" height="22"/><rect x="80" y="38" width="28" height="22"/></g></svg>',
-      boveda: '<svg viewBox="0 0 120 70"><rect width="120" height="70" fill="#334155"/><path d="M16 56 Q60 10 104 56 Z" fill="#F8FAFC" stroke="#FDE68A" stroke-width="2.5"/></svg>',
-      listones: '<svg viewBox="0 0 120 70"><rect width="120" height="70" fill="#1E293B"/><g fill="#D97706"><rect x="14" y="10" width="92" height="8"/><rect x="14" y="24" width="92" height="8"/><rect x="14" y="38" width="92" height="8"/><rect x="14" y="52" width="92" height="8"/></g></svg>'
-    };
-    $('catalog-grid').innerHTML = CATALOG.map((d) => `<button type="button" class="cat-card ${d.id === state.selectedCatalog ? 'active' : ''}" data-cat="${d.id}">${thumbs[d.id]}<strong>${esc(d.name)}</strong><small>${esc(d.desc)}</small></button>`).join('');
-    $('catalog-grid').querySelectorAll('.cat-card').forEach((b) => { b.onclick = () => { state.selectedCatalog = b.dataset.cat; renderCatalogCards(); }; });
+  function pushHistory() {
+    // corta futuro
+    State.history = State.history.slice(0, State.historyIndex + 1);
+    State.history.push(cloneProject(State.project));
+    State.historyIndex = State.history.length - 1;
+    if (State.history.length > 200) {
+      State.history.shift();
+      State.historyIndex--;
+    }
   }
 
-  function init() {
-    state.profile = readLS(KEYS.PROFILE, state.profile);
-    state.theme = readLS(KEYS.THEME, 'ingenieria');
-    state.units = readLS(KEYS.UNITS, 'metric');
-    state.security = readLS(KEYS.SECURITY, state.security);
-    state.history = readLS(KEYS.HISTORY, []);
-    state.aiCfg = readLS(KEYS.AI, state.aiCfg);
-    state.chat = readLS(KEYS.CHAT, []);
+  function undo() {
+    if (State.historyIndex <= 0) { toast("Nada que deshacer"); return; }
+    State.historyIndex--;
+    State.project = cloneProject(State.history[State.historyIndex]);
+    renderAll();
+    toast("Deshecho");
+  }
+  function redo() {
+    if (State.historyIndex >= State.history.length - 1) { toast("Nada que rehacer"); return; }
+    State.historyIndex++;
+    State.project = cloneProject(State.history[State.historyIndex]);
+    renderAll();
+    toast("Rehecho");
+  }
 
-    initIcons();
-    applyTheme(state.theme);
-    syncUnitLabels();
-    syncCfgUI();
-    renderCatalogCards();
-    renderMurosLists();
-    recalcMuros();
-    renderHistory();
-    drawCalibCanvas();
-    drawMeshEditor('piso');
-    drawMeshEditor('plafon');
-    drawMeshEditor('cat');
-    updateNetworkUI();
-    bindEvents();
+  function markDirty() {
+    if (!State.project) return;
+    State.project.updatedAt = Date.now();
+    pushHistory();
+    scheduleSave();
+  }
 
-    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
+  let saveTimer = null;
+  function scheduleSave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(async () => {
+      try { await DB.saveProject(State.project); }
+      catch (e) { logError("save", e); toast("No se pudo guardar", "error"); }
+    }, 400);
+  }
+
+  /* =========================================================
+     Navegación entre pantallas
+     ========================================================= */
+  function showScreen(id) {
+    $$(".screen").forEach(s => s.classList.remove("active"));
+    const el = document.getElementById(id);
+    if (el) el.classList.add("active");
+    window.scrollTo(0, 0);
+  }
+
+  /* =========================================================
+     HOME — lista de proyectos
+     ========================================================= */
+  async function renderHome() {
+    const list = $("#projects-list");
+    let projects = [];
+    try { projects = await DB.listProjects(); }
+    catch (e) { logError("listProjects", e); }
+    projects.sort((a, b) => b.updatedAt - a.updatedAt);
+
+    if (projects.length === 0) {
+      list.innerHTML = `
+        <div class="empty-state">
+          <div class="empty-icon">🎬</div>
+          <p>Aún no tienes proyectos.</p>
+          <p class="muted small">Toca “Nuevo proyecto” para empezar.</p>
+        </div>`;
+      return;
     }
 
-    setTimeout(() => {
-      const ob = readLS(KEYS.ONBOARDED, false);
-      if (state.security.lockEnabled && state.security.pinHash) showLock();
-      else if (!ob) { $('splash-screen').classList.add('hidden'); $('onboarding-screen').classList.remove('hidden'); }
-      else enterApp();
-    }, 1000);
+    list.innerHTML = "";
+    for (const p of projects) {
+      const fmt = FORMAT_PRESETS.find(f => f.id === p.formatId) || FORMAT_PRESETS[0];
+      const dur = computeProjectDuration(p);
+      const card = document.createElement("div");
+      card.className = "project-card";
+      card.innerHTML = `
+        <div class="project-thumb">🎞️</div>
+        <div class="project-info">
+          <h4></h4>
+          <p>${fmt.name} · ${fmt.sub} · ${fmtTime(dur)}</p>
+          <p class="muted small">Modificado ${new Date(p.updatedAt).toLocaleString("es-MX")}</p>
+        </div>
+        <div class="project-actions">
+          <button class="icon-btn" data-act="open" title="Abrir">▶</button>
+          <button class="icon-btn" data-act="delete" title="Eliminar">🗑️</button>
+        </div>`;
+      card.querySelector("h4").textContent = p.name || "Sin título";
+      card.querySelector('[data-act="open"]').addEventListener("click", () => openProject(p.id));
+      card.querySelector('[data-act="delete"]').addEventListener("click", async () => {
+        if (!confirm(`¿Eliminar "${p.name}"? Esta acción no se puede deshacer.`)) return;
+        try {
+          await DB.deleteProject(p.id);
+          toast("Proyecto eliminado", "ok");
+          renderHome();
+        } catch (e) { logError("delete", e); toast("No se pudo eliminar", "error"); }
+      });
+      list.appendChild(card);
+    }
   }
 
-  document.addEventListener('DOMContentLoaded', init);
+  function computeProjectDuration(p) {
+    let d = 0;
+    for (const trackType of ["video", "audio", "text"]) {
+      for (const c of (p.tracks[trackType] || [])) {
+        const end = (c.start || 0) + (c.duration || 0);
+        if (end > d) d = end;
+      }
+    }
+    return d;
+  }
+
+  async function openProject(id) {
+    try {
+      const p = await DB.getProject(id);
+      if (!p) { toast("Proyecto no encontrado", "error"); return; }
+      State.project = p;
+      State.history = [cloneProject(p)];
+      State.historyIndex = 0;
+      State.currentTime = 0;
+      State.selectedClipId = null;
+      $("#project-name").value = p.name || "Sin título";
+      applyFormatToPreview();
+      showScreen("screen-editor");
+      renderAll();
+    } catch (e) {
+      logError("openProject", e);
+      toast("No se pudo abrir el proyecto", "error");
+    }
+  }
+
+  /* =========================================================
+     IMPORTACIÓN DE MEDIOS
+     ========================================================= */
+  function openModal(id) { $("#" + id).classList.remove("hidden"); }
+  function closeModal(id) { $("#" + id).classList.add("hidden"); }
+
+  async function importFiles(kind, files) {
+    if (!files || files.length === 0) return;
+    for (const file of files) {
+      try {
+        const media = {
+          id: uid(),
+          kind,
+          name: file.name,
+          type: file.type,
+          size: file.size,
+          blob: file,
+          url: URL.createObjectURL(file),
+          createdAt: Date.now()
+        };
+        // obtener duración / dimensiones
+        if (kind === "video" || kind === "audio") {
+          const meta = await probeMedia(media.url, kind);
+          media.duration = meta.duration;
+          if (meta.width) media.width = meta.width;
+          if (meta.height) media.height = meta.height;
+        } else if (kind === "photo") {
+          const dim = await probeImage(media.url);
+          media.width = dim.width;
+          media.height = dim.height;
+          media.duration = 4; // duración por defecto en timeline
+        }
+        await DB.saveMedia({
+          id: media.id, kind: media.kind, name: media.name,
+          type: media.type, size: media.size, blob: media.blob,
+          duration: media.duration, width: media.width, height: media.height
+        });
+        State.mediaCache.set(media.id, media);
+        addClipFromMedia(media);
+      } catch (e) {
+        logError("import", e);
+        toast(`No se pudo importar "${file.name}"`, "error");
+      }
+    }
+    renderTimeline();
+    renderPreviewFrame();
+  }
+
+  function probeMedia(url, kind) {
+    return new Promise((resolve, reject) => {
+      const el = kind === "video" ? document.createElement("video") : new Audio();
+      el.preload = "metadata";
+      el.src = url;
+      el.onloadedmetadata = () => {
+        resolve({
+          duration: isFinite(el.duration) ? el.duration : 0,
+          width: el.videoWidth || 0,
+          height: el.videoHeight || 0
+        });
+      };
+      el.onerror = () => reject(new Error("metadata error"));
+    });
+  }
+  function probeImage(url) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve({ width: img.naturalWidth, height: img.naturalHeight });
+      img.onerror = reject;
+      img.src = url;
+    });
+  }
+
+  function addClipFromMedia(media) {
+    const trackType = media.kind === "audio" ? "audio" : "video";
+    // colocar al final de la pista
+    const track = State.project.tracks[trackType];
+    let start = 0;
+    for (const c of track) {
+      const end = (c.start || 0) + (c.duration || 0);
+      if (end > start) start = end;
+    }
+    const clip = {
+      id: uid(),
+      mediaId: media.id,
+      type: media.kind, // video | photo | audio
+      start,
+      duration: media.duration || 4,
+      mediaOffset: 0,    // offset dentro del medio original
+      speed: 1,
+      volume: 1,
+      name: media.name
+    };
+    track.push(clip);
+    State.selectedClipId = clip.id;
+    markDirty();
+  }
+
+  /* =========================================================
+     FORMATO
+     ========================================================= */
+  function getFormat() {
+    return FORMAT_PRESETS.find(f => f.id === State.project.formatId) || FORMAT_PRESETS[0];
+  }
+  function applyFormatToPreview() {
+    const fmt = getFormat();
+    const canvas = $("#preview-canvas");
+    canvas.width = fmt.w;
+    canvas.height = fmt.h;
+    const container = $("#preview-container");
+    container.style.setProperty("--aspect", fmt.aspect);
+    // safe zone
+    let sz = container.querySelector(".safe-zone");
+    if (fmt.safe) {
+      if (!sz) { sz = document.createElement("div"); sz.className = "safe-zone"; container.appendChild(sz); }
+    } else if (sz) {
+      sz.remove();
+    }
+  }
+
+  /* =========================================================
+     RENDER — línea de tiempo y preview
+     ========================================================= */
+  function renderAll() {
+    applyFormatToPreview();
+    renderTimeline();
+    renderPreviewFrame();
+    updateTimeLabels();
+  }
+
+  function renderTimeline() {
+    const pxPerSec = State.timelineZoom;
+    const total = Math.max(10, computeProjectDuration(State.project) + 4);
+    const widthPx = total * pxPerSec;
+
+    // ruler
+    const ruler = $("#timeline-ruler");
+    ruler.innerHTML = "";
+    const rulerInner = document.createElement("div");
+    rulerInner.style.width = widthPx + "px";
+    rulerInner.style.height = "100%";
+    rulerInner.style.position = "relative";
+    const step = pxPerSec >= 60 ? 1 : (pxPerSec >= 20 ? 5 : 10);
+    for (let t = 0; t <= total; t += step) {
+      const tick = document.createElement("div");
+      tick.style.cssText = `position:absolute;left:${t*pxPerSec}px;top:0;bottom:0;width:1px;background:rgba(255,255,255,.15)`;
+      const lbl = document.createElement("div");
+      lbl.style.cssText = `position:absolute;left:${t*pxPerSec+3}px;top:2px;font-size:.65rem;color:var(--muted)`;
+      lbl.textContent = fmtTime(t).replace(/\.0$/, "");
+      rulerInner.appendChild(tick);
+      rulerInner.appendChild(lbl);
+    }
+    ruler.appendChild(rulerInner);
+
+    // tracks
+    for (const trackType of ["video", "audio", "text"]) {
+      const content = document.querySelector(`[data-track-content="${trackType}"]`);
+      content.style.width = widthPx + "px";
+      content.innerHTML = "";
+      for (const clip of State.project.tracks[trackType]) {
+        const el = document.createElement("div");
+        el.className = "clip " + trackType + (clip.id === State.selectedClipId ? " selected" : "");
+        el.style.left = (clip.start * pxPerSec) + "px";
+        el.style.width = (clip.duration * pxPerSec) + "px";
+        el.dataset.clipId = clip.id;
+        el.textContent = clip.name || (trackType === "text" ? clip.content : clip.type);
+
+        const hL = document.createElement("div"); hL.className = "handle left";
+        const hR = document.createElement("div"); hR.className = "handle right";
+        el.appendChild(hL); el.appendChild(hR);
+
+        attachClipInteractions(el, clip, trackType);
+        content.appendChild(el);
+      }
+    }
+
+    updatePlayhead();
+  }
+
+  function attachClipInteractions(el, clip, trackType) {
+    let mode = null; // "move" | "trimL" | "trimR"
+    let startX = 0;
+    let origStart = 0;
+    let origDuration = 0;
+
+    const onDown = (e) => {
+      const t = e.touches ? e.touches[0] : e;
+      startX = t.clientX;
+      origStart = clip.start;
+      origDuration = clip.duration;
+      const target = e.target;
+      if (target.classList.contains("handle")) {
+        mode = target.classList.contains("left") ? "trimL" : "trimR";
+      } else {
+        mode = "move";
+        State.selectedClipId = clip.id;
+        renderTimeline();
+      }
+      document.addEventListener("mousemove", onMove);
+      document.addEventListener("mouseup", onUp);
+      document.addEventListener("touchmove", onMove, { passive: false });
+      document.addEventListener("touchend", onUp);
+      e.stopPropagation();
+    };
+    const onMove = (e) => {
+      if (!mode) return;
+      const t = e.touches ? e.touches[0] : e;
+      const dx = t.clientX - startX;
+      const dt = dx / State.timelineZoom;
+      if (mode === "move") {
+        clip.start = Math.max(0, origStart + dt);
+      } else if (mode === "trimL") {
+        const newStart = Math.max(0, origStart + dt);
+        const delta = newStart - origStart;
+        const newDur = Math.max(0.2, origDuration - delta);
+        clip.start = newStart;
+        clip.duration = newDur;
+      } else if (mode === "trimR") {
+        clip.duration = Math.max(0.2, origDuration + dt);
+      }
+      renderTimeline();
+      renderPreviewFrame();
+      if (e.cancelable) e.preventDefault();
+    };
+    const onUp = () => {
+      if (mode) markDirty();
+      mode = null;
+      document.removeEventListener("mousemove", onMove);
+      document.removeEventListener("mouseup", onUp);
+      document.removeEventListener("touchmove", onMove);
+      document.removeEventListener("touchend", onUp);
+    };
+
+    el.addEventListener("mousedown", onDown);
+    el.addEventListener("touchstart", onDown, { passive: false });
+  }
+
+  function updatePlayhead() {
+    const ph = $("#playhead");
+    const x = State.currentTime * State.timelineZoom;
+    ph.style.left = (72 + x) + "px"; // 72px = ancho del label de pista
+  }
+
+  function updateTimeLabels() {
+    $("#time-current").textContent = fmtTime(State.currentTime);
+    $("#time-total").textContent = fmtTime(computeProjectDuration(State.project));
+  }
+
+  /* =========================================================
+     RENDER — canvas de vista previa
+     ========================================================= */
+  async function renderPreviewFrame() {
+    const canvas = $("#preview-canvas");
+    const ctx = canvas.getContext("2d");
+    const fmt = getFormat();
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    const t = State.currentTime;
+
+    // video/photo
+    const videoClips = State.project.tracks.video
+      .filter(c => t >= c.start && t < c.start + c.duration)
+      .sort((a, b) => a.start - b.start);
+    for (const clip of videoClips) {
+      const media = await getMediaObj(clip.mediaId);
+      if (!media) continue;
+      const mediaT = clip.mediaOffset + (t - clip.start) * clip.speed;
+      if (clip.type === "video") {
+        await drawVideoFrame(ctx, media, mediaT, canvas.width, canvas.height);
+      } else if (clip.type === "photo") {
+        await drawPhotoFrame(ctx, media, canvas.width, canvas.height);
+      }
+    }
+
+    // texto
+    const textClips = State.project.tracks.text
+      .filter(c => t >= c.start && t < c.start + c.duration);
+    for (const clip of textClips) {
+      drawTextOverlay(ctx, clip, canvas.width, canvas.height);
+    }
+  }
+
+  async function getMediaObj(id) {
+    if (State.mediaCache.has(id)) return State.mediaCache.get(id);
+    const rec = await DB.getMedia(id);
+    if (!rec) return null;
+    const obj = { ...rec, url: URL.createObjectURL(rec.blob) };
+    State.mediaCache.set(id, obj);
+    return obj;
+  }
+
+  const videoElCache = new WeakMap();
+  async function drawVideoFrame(ctx, media, mediaT, W, H) {
+    let v = videoElCache.get(media);
+    if (!v) {
+      v = document.createElement("video");
+      v.src = media.url;
+      v.muted = true;
+      v.playsInline = true;
+      v.preload = "auto";
+      v.setAttribute("playsinline", "");
+      videoElCache.set(media, v);
+    }
+    if (!v.readyState) {
+      await new Promise((res) => {
+        const onReady = () => { v.removeEventListener("loadeddata", onReady); res(); };
+        v.addEventListener("loadeddata", onReady);
+        v.load();
+      });
+    }
+    try {
+      // seeking preciso
+      if (Math.abs((v.currentTime || 0) - mediaT) > 0.15) {
+        await new Promise((res, rej) => {
+          const onSeek = () => { v.removeEventListener("seeked", onSeek); res(); };
+          v.addEventListener("seeked", onSeek);
+          v.currentTime = clamp(mediaT, 0, Math.max(0, (v.duration || 0) - 0.05));
+          setTimeout(res, 600);
+        });
+      }
+      drawCover(ctx, v, W, H);
+    } catch (e) { logError("drawVideo", e); }
+  }
+
+  const imgElCache = new WeakMap();
+  async function drawPhotoFrame(ctx, media, W, H) {
+    let img = imgElCache.get(media);
+    if (!img) {
+      img = new Image();
+      img.src = media.url;
+      await new Promise((res, rej) => { img.onload = res; img.onerror = rej; });
+      imgElCache.set(media, img);
+    }
+    drawCover(ctx, img, W, H);
+  }
+
+  function drawCover(ctx, src, W, H) {
+    const sw = src.videoWidth || src.naturalWidth;
+    const sh = src.videoHeight || src.naturalHeight;
+    if (!sw || !sh) return;
+    const r = Math.max(W / sw, H / sh);
+    const dw = sw * r, dh = sh * r;
+    const dx = (W - dw) / 2, dy = (H - dh) / 2;
+    ctx.drawImage(src, dx, dy, dw, dh);
+  }
+
+  function drawTextOverlay(ctx, clip, W, H) {
+    const size = clip.size || 80;
+    const color = clip.color || "#ffffff";
+    const bg = clip.bg || "#000000";
+    const bgOp = (clip.bgOpacity ?? 50) / 100;
+    const style = clip.style || "tiktok";
+    const text = clip.content || "";
+    ctx.save();
+    ctx.font = `bold ${size}px -apple-system, "Segoe UI", Roboto, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const metrics = ctx.measureText(text);
+    const tw = metrics.width + 40;
+    const th = size * 1.4;
+    const x = W / 2;
+    const y = style === "subtitle" ? H * 0.82 : (style === "tiktok" ? H * 0.5 : H * 0.2);
+    if (bgOp > 0) {
+      ctx.fillStyle = bg;
+      ctx.globalAlpha = bgOp;
+      roundRect(ctx, x - tw / 2, y - th / 2, tw, th, 14);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    if (style === "tiktok") {
+      ctx.fillStyle = "rgba(0,0,0,.55)";
+      ctx.fillText(text, x + 3, y + 3);
+    }
+    ctx.fillStyle = color;
+    ctx.fillText(text, x, y);
+    ctx.restore();
+  }
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  /* =========================================================
+     REPRODUCCIÓN
+     ========================================================= */
+  let rafId = null;
+  let lastFrameTs = 0;
+  let audioCtx = null;
+  let audioSources = [];
+
+  function getAudioCtx() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    return audioCtx;
+  }
+
+  async function play() {
+    if (State.playing) return;
+    const total = computeProjectDuration(State.project);
+    if (total <= 0) { toast("Agrega clips a la línea de tiempo"); return; }
+    State.playing = true;
+    $("#btn-play").textContent = "⏸";
+    lastFrameTs = performance.now();
+
+    // audio
+    stopAudioSources();
+    const ac = getAudioCtx();
+    if (ac) {
+      if (ac.state === "suspended") await ac.resume();
+      const nowT = State.currentTime;
+      for (const clip of State.project.tracks.audio.concat(State.project.tracks.video.filter(c => c.type === "video"))) {
+        if (clip.type === "photo") continue;
+        const end = clip.start + clip.duration;
+        if (end <= nowT) continue;
+        const media = await getMediaObj(clip.mediaId);
+        if (!media) continue;
+        const when = Math.max(0, clip.start - nowT);
+        try {
+          const buf = await decodeMediaBuffer(media);
+          if (!buf) continue;
+          const src = ac.createBufferSource();
+          src.buffer = buf;
+          src.playbackRate.value = clip.speed || 1;
+          const gain = ac.createGain();
+          gain.gain.value = clip.volume ?? 1;
+          src.connect(gain).connect(ac.destination);
+          const offset = (nowT > clip.start) ? (nowT - clip.start) * clip.speed : 0;
+          src.start(ac.currentTime + when, offset);
+          audioSources.push({ src, stopAt: when + (clip.duration / clip.speed) });
+        } catch (e) { logError("audioPlay", e); }
+      }
+    }
+
+    const tick = (ts) => {
+      const dt = (ts - lastFrameTs) / 1000;
+      lastFrameTs = ts;
+      State.currentTime += dt;
+      const totalNow = computeProjectDuration(State.project);
+      if (State.currentTime >= totalNow) {
+        State.currentTime = totalNow;
+        pause();
+        return;
+      }
+      renderPreviewFrame();
+      updatePlayhead();
+      updateTimeLabels();
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function pause() {
+    State.playing = false;
+    $("#btn-play").textContent = "▶";
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = null;
+    stopAudioSources();
+  }
+
+  function stopAudioSources() {
+    const ac = audioCtx;
+    if (!ac) { audioSources = []; return; }
+    const now = ac.currentTime;
+    for (const s of audioSources) {
+      try {
+        const remain = Math.max(0, (s.stopAt || 0));
+        s.src.stop(now + remain + 0.02);
+      } catch (e) {}
+    }
+    audioSources = [];
+  }
+
+  const bufferCache = new WeakMap();
+  async function decodeMediaBuffer(media) {
+    if (bufferCache.has(media.blob)) return bufferCache.get(media.blob);
+    const ac = getAudioCtx();
+    if (!ac) return null;
+    try {
+      const arr = await media.blob.arrayBuffer();
+      const buf = await ac.decodeAudioData(arr);
+      bufferCache.set(media.blob, buf);
+      return buf;
+    } catch (e) { logError("decodeAudio", e); return null; }
+  }
+
+  /* =========================================================
+     HERRAMIENTAS — paneles
+     ========================================================= */
+  function setToolPanel(html) {
+    const p = $("#tool-panel");
+    if (!html) { p.classList.add("hidden"); p.innerHTML = ""; return; }
+    p.innerHTML = html;
+    p.classList.remove("hidden");
+  }
+
+  function getSelectedClip() {
+    if (!State.selectedClipId) return null;
+    for (const k of ["video", "audio", "text"]) {
+      const c = State.project.tracks[k].find(x => x.id === State.selectedClipId);
+      if (c) return { clip: c, track: k };
+    }
+    return null;
+  }
+
+  function showCutPanel() {
+    const sel = getSelectedClip();
+    if (!sel) { setToolPanel(`<p class="muted small">Selecciona un clip en la línea de tiempo para cortar o dividir.</p>`); return; }
+    const { clip } = sel;
+    setToolPanel(`
+      <div class="row"><strong>Clip:</strong> <span class="muted small">${clip.name || clip.type}</span></div>
+      <div class="row">
+        <label>Inicio (s) <input id="cut-start" type="number" step="0.1" min="0" value="${clip.start.toFixed(2)}"></label>
+        <label>Duración (s) <input id="cut-dur" type="number" step="0.1" min="0.1" value="${clip.duration.toFixed(2)}"></label>
+      </div>
+      <div class="actions">
+        <button class="btn ghost" id="btn-split">✂️ Dividir en el playhead</button>
+        <button class="btn danger" id="btn-delete-clip">🗑️ Borrar clip</button>
+        <button class="btn primary" id="btn-apply-cut">Aplicar</button>
+      </div>
+    `);
+    $("#btn-split").onclick = () => splitClipAtPlayhead();
+    $("#btn-delete-clip").onclick = () => deleteSelectedClip();
+    $("#btn-apply-cut").onclick = () => {
+      const s = parseFloat($("#cut-start").value);
+      const d = parseFloat($("#cut-dur").value);
+      if (!isFinite(s) || !isFinite(d) || d <= 0) { toast("Valores inválidos", "error"); return; }
+      clip.start = Math.max(0, s);
+      clip.duration = d;
+      markDirty();
+      renderTimeline();
+      renderPreviewFrame();
+      toast("Corte aplicado", "ok");
+    };
+  }
+
+  function splitClipAtPlayhead() {
+    const sel = getSelectedClip();
+    if (!sel) { toast("Selecciona un clip primero", "error"); return; }
+    const { clip, track } = sel;
+    const t = State.currentTime;
+    if (t <= clip.start + 0.05 || t >= clip.start + clip.duration - 0.05) {
+      toast("Coloca el playhead dentro del clip", "error"); return;
+    }
+    const leftDur = t - clip.start;
+    const rightDur = clip.duration - leftDur;
+    const newClip = {
+      ...clip,
+      id: uid(),
+      start: t,
+      duration: rightDur,
+      mediaOffset: clip.mediaOffset + leftDur * clip.speed
+    };
+    clip.duration = leftDur;
+    State.project.tracks[track].push(newClip);
+    State.selectedClipId = newClip.id;
+    markDirty();
+    renderTimeline();
+    toast("Clip dividido", "ok");
+  }
+
+  function deleteSelectedClip() {
+    const sel = getSelectedClip();
+    if (!sel) return;
+    const arr = State.project.tracks[sel.track];
+    const i = arr.findIndex(c => c.id === sel.clip.id);
+    if (i >= 0) arr.splice(i, 1);
+    State.selectedClipId = null;
+    markDirty();
+    renderTimeline();
+    renderPreviewFrame();
+    toast("Clip eliminado", "ok");
+  }
+
+  function showSpeedPanel() {
+    const sel = getSelectedClip();
+    if (!sel || sel.track === "text") {
+      setToolPanel(`<p class="muted small">Selecciona un clip de video o audio para cambiar su velocidad.</p>`);
+      return;
+    }
+    const { clip } = sel;
+    const speeds = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 6, 8];
+    setToolPanel(`
+      <div class="row"><strong>Velocidad actual:</strong> <span id="speed-val">${clip.speed}x</span></div>
+      <div class="row"><input id="speed-range" type="range" min="0.1" max="8" step="0.05" value="${clip.speed}"></div>
+      <div class="row" style="flex-wrap:wrap;gap:6px">
+        ${speeds.map(s => `<button class="btn ghost small" data-s="${s}">${s}x</button>`).join("")}
+      </div>
+      <div class="actions">
+        <button class="btn ghost" id="btn-reverse">🔄 Reversa (visual)</button>
+        <button class="btn ghost" id="btn-freeze">❄️ Congelar cuadro</button>
+      </div>
+    `);
+    const range = $("#speed-range");
+    const val = $("#speed-val");
+    range.oninput = () => {
+      const v = parseFloat(range.value);
+      clip.speed = v;
+      val.textContent = v.toFixed(2) + "x";
+    };
+    range.onchange = () => markDirty();
+    $$("[data-s]").forEach(b => b.onclick = () => {
+      const v = parseFloat(b.dataset.s);
+      clip.speed = v;
+      range.value = v;
+      val.textContent = v.toFixed(2) + "x";
+      markDirty();
+    });
+    $("#btn-reverse").onclick = () => toast("Reversa disponible en Fase 2", "");
+    $("#btn-freeze").onclick = () => toast("Congelar cuadro disponible en Fase 2", "");
+  }
+
+  function showFormatPanel() {
+    const list = $("#format-list");
+    list.innerHTML = "";
+    for (const f of FORMAT_PRESETS) {
+      const el = document.createElement("div");
+      el.className = "preset" + (f.id === State.project.formatId ? " active" : "");
+      el.innerHTML = `<strong>${f.name}</strong><small>${f.sub}</small>`;
+      el.onclick = () => {
+        State.project.formatId = f.id;
+        applyFormatToPreview();
+        markDirty();
+        renderTimeline();
+        renderPreviewFrame();
+        closeModal("modal-format");
+        setToolPanel(null);
+        toast("Formato aplicado: " + f.name, "ok");
+      };
+      list.appendChild(el);
+    }
+    openModal("modal-format");
+  }
+
+  function showAudioPanel() {
+    const sel = getSelectedClip();
+    if (!sel || (sel.track !== "audio" && sel.clip.type !== "video")) {
+      setToolPanel(`<p class="muted small">Selecciona un clip de audio o video para ajustar volumen y fundidos.</p>`);
+      return;
+    }
+    const { clip } = sel;
+    setToolPanel(`
+      <div class="row"><label>Volumen <input id="vol-range" type="range" min="0" max="2" step="0.05" value="${clip.volume ?? 1}"></label></div>
+      <div class="row">
+        <label>Fade in (s) <input id="fade-in" type="number" min="0" step="0.1" value="${clip.fadeIn || 0}"></label>
+        <label>Fade out (s) <input id="fade-out" type="number" min="0" step="0.1" value="${clip.fadeOut || 0}"></label>
+      </div>
+      <div class="actions">
+        <button class="btn ghost" id="btn-extract-audio">🎵 Extraer audio (video)</button>
+        <button class="btn primary" id="btn-apply-audio">Aplicar</button>
+      </div>
+    `);
+    $("#btn-apply-audio").onclick = () => {
+      clip.volume = parseFloat($("#vol-range").value);
+      clip.fadeIn = parseFloat($("#fade-in").value) || 0;
+      clip.fadeOut = parseFloat($("#fade-out").value) || 0;
+      markDirty();
+      toast("Audio actualizado", "ok");
+    };
+    $("#btn-extract-audio").onclick = () => {
+      if (sel.track !== "video" || sel.clip.type !== "video") { toast("Selecciona un clip de video", "error"); return; }
+      toast("Extracción de audio disponible en Fase 2", "");
+    };
+  }
+
+  /* =========================================================
+     EXPORTACIÓN
+     ========================================================= */
+  function renderExportPresets() {
+    const grid = $("#format-presets");
+    grid.innerHTML = "";
+    for (const f of FORMAT_PRESETS) {
+      const el = document.createElement("div");
+      el.className = "preset" + (f.id === State.project.formatId ? " active" : "");
+      el.innerHTML = `<strong>${f.name}</strong><small>${f.sub}</small>`;
+      el.onclick = () => {
+        State.project.formatId = f.id;
+        applyFormatToPreview();
+        markDirty();
+        renderExportPresets();
+        updateExportSummary();
+        const hint = $("#export-safezone-hint");
+        if (f.safe) hint.classList.remove("hidden"); else hint.classList.add("hidden");
+      };
+      grid.appendChild(el);
+    }
+  }
+
+  function updateExportSummary() {
+    const fmt = getFormat();
+    const dur = computeProjectDuration(State.project);
+    const q = document.querySelector('input[name="quality"]:checked').value;
+    const bps = q === "high" ? 8_000_000 : (q === "medium" ? 4_500_000 : 2_000_000);
+    const sizeMB = ((bps * dur) / 8 / 1024 / 1024).toFixed(1);
+    $("#sum-resolution").textContent = `${fmt.w}×${fmt.h}`;
+    $("#sum-duration").textContent = fmtTime(dur);
+    $("#sum-size").textContent = `~${sizeMB} MB`;
+    $("#sum-format").textContent = `WebM/MP4 · ${fmt.name}`;
+  }
+
+  async function startExport() {
+    const fmt = getFormat();
+    const dur = computeProjectDuration(State.project);
+    if (dur <= 0) { toast("No hay nada que exportar", "error"); return; }
+    if (dur > fmt.limitSec) {
+      toast(`Este formato limita a ${fmtTime(fmt.limitSec)}. Acorta tu proyecto.`, "error");
+      return;
+    }
+
+    const q = document.querySelector('input[name="quality"]:checked').value;
+    const videoBits = q === "high" ? 8_000_000 : (q === "medium" ? 4_500_000 : 2_000_000);
+    const audioBits = q === "high" ? 192_000 : (q === "medium" ? 128_000 : 96_000);
+    const watermark = $("#opt-watermark").checked;
+
+    $("#export-progress-wrap").classList.remove("hidden");
+    $("#btn-start-export").disabled = true;
+    $("#btn-export-share").disabled = true;
+    setExportStatus("Preparando canvas…", 0);
+
+    // canvas offscreen de resolución final
+    const off = document.createElement("canvas");
+    off.width = fmt.w;
+    off.height = fmt.h;
+    const octx = off.getContext("2d");
+
+    // stream del canvas
+    const fps = 30;
+    const canvasStream = off.captureStream ? off.captureStream(fps) : off.mozCaptureStream(fps);
+    const tracks = canvasStream.getVideoTracks();
+
+    // audio mixto via WebAudio + destination stream
+    const ac = getAudioCtx();
+    let audioDest = null;
+    let audioNodes = [];
+    if (ac) {
+      audioDest = ac.createMediaStreamDestination();
+      // preparar buffers
+      for (const clip of State.project.tracks.audio.concat(State.project.tracks.video.filter(c => c.type === "video"))) {
+        if (clip.type === "photo") continue;
+        const media = await getMediaObj(clip.mediaId);
+        if (!media) continue;
+        const buf = await decodeMediaBuffer(media);
+        if (!buf) continue;
+        const src = ac.createBufferSource();
+        src.buffer = buf;
+        src.playbackRate.value = clip.speed || 1;
+        const gain = ac.createGain();
+        gain.gain.value = clip.volume ?? 1;
+        // fades
+        const now = ac.currentTime;
+        const startAt = clip.start;
+        const endAt = clip.start + clip.duration;
+        if (clip.fadeIn) {
+          gain.gain.setValueAtTime(0, now + startAt);
+          gain.gain.linearRampToValueAtTime(clip.volume ?? 1, now + startAt + clip.fadeIn);
+        }
+        if (clip.fadeOut) {
+          gain.gain.setValueAtTime(clip.volume ?? 1, now + endAt - clip.fadeOut);
+          gain.gain.linearRampToValueAtTime(0, now + endAt);
+        }
+        src.connect(gain).connect(audioDest);
+        const offset = 0;
+        // programar inicio relativo al tiempo de render
+        audioNodes.push({ src, startAt, offset });
+      }
+      for (const t of audioDest.stream.getAudioTracks()) tracks.push(t);
+    }
+
+    const mixedStream = new MediaStream(tracks);
+
+    // elegir mimeType
+    const candidates = [
+      "video/webm;codecs=vp9,opus",
+      "video/webm;codecs=vp8,opus",
+      "video/webm"
+    ];
+    let mime = "";
+    for (const c of candidates) { if (MediaRecorder.isTypeSupported(c)) { mime = c; break; } }
+    if (!mime) { toast("Tu navegador no soporta grabación de video", "error"); resetExportUI(); return; }
+
+    const recorder = new MediaRecorder(mixedStream, {
+      mimeType: mime,
+      videoBitsPerSecond: videoBits,
+      audioBitsPerSecond: audioBits
+    });
+    const chunks = [];
+    recorder.ondataavailable = (e) => { if (e.data && e.size > 0) chunks.push(e.data); };
+
+    const abortCtrl = new AbortController();
+    State.exportAbort = abortCtrl;
+
+    recorder.onstop = async () => {
+      try {
+        setExportStatus("Finalizando…", 100);
+        const blob = new Blob(chunks, { type: "video/webm" });
+        const ext = "webm";
+        const fileName = `${State.project.name || "magicstudio"}.${ext}`;
+        State.lastExport = { blob, fileName };
+        setExportStatus("Listo ✅", 100);
+        $("#btn-export-share").disabled = false;
+        toast("Exportación terminada", "ok");
+      } catch (e) {
+        logError("export-stop", e);
+        toast("Error al finalizar la exportación", "error");
+      }
+    };
+
+    recorder.start(1000);
+
+    // iniciar audio sources programados
+    if (ac && audioDest) {
+      const base = ac.currentTime + 0.2;
+      for (const n of audioNodes) {
+        try { n.src.start(base + n.startAt, n.offset); } catch (e) {}
+      }
+    }
+
+    // bucle de render
+    const startTs = performance.now();
+    let canceled = false;
+    abortCtrl.signal.addEventListener("abort", () => { canceled = true; });
+
+    const renderLoop = async () => {
+      const elapsed = (performance.now() - startTs) / 1000 - 0.2;
+      if (canceled) return;
+      if (elapsed >= dur) {
+        try { recorder.stop(); } catch (e) {}
+        mixedStream.getTracks().forEach(t => t.stop());
+        return;
+      }
+      State.currentTime = elapsed;
+      // render en canvas offscreen
+      octx.fillStyle = "#000";
+      octx.fillRect(0, 0, off.width, off.height);
+      const t = elapsed;
+      const videoClips = State.project.tracks.video
+        .filter(c => t >= c.start && t < c.start + c.duration);
+      for (const clip of videoClips) {
+        const media = await getMediaObj(clip.mediaId);
+        if (!media) continue;
+        const mediaT = clip.mediaOffset + (t - clip.start) * clip.speed;
+        if (clip.type === "video") await drawVideoFrameCtx(octx, media, mediaT, off.width, off.height);
+        else if (clip.type === "photo") await drawPhotoFrameCtx(octx, media, off.width, off.height);
+      }
+      const textClips = State.project.tracks.text.filter(c => t >= c.start && t < c.start + c.duration);
+      for (const clip of textClips) drawTextOverlay(octx, clip, off.width, off.height);
+      if (watermark) {
+        octx.save();
+        octx.globalAlpha = 0.55;
+        octx.font = `bold ${Math.round(off.height * 0.022)}px sans-serif`;
+        octx.fillStyle = "#fff";
+        octx.textAlign = "right";
+        octx.fillText("MagicStudio", off.width - 20, off.height - 20);
+        octx.restore();
+      }
+
+      const pct = Math.round((elapsed / dur) * 100);
+      setExportStatus(`Renderizando… ${fmtTime(elapsed)} / ${fmtTime(dur)}`, pct);
+      updatePlayhead();
+      updateTimeLabels();
+      renderPreviewFrame();
+
+      requestAnimationFrame(renderLoop);
+    };
+    requestAnimationFrame(renderLoop);
+  }
+
+  async function drawVideoFrameCtx(ctx, media, mediaT, W, H) {
+    // reutiliza la misma lógica que la preview
+    await drawVideoFrame(ctx, media, mediaT, W, H);
+  }
+  async function drawPhotoFrameCtx(ctx, media, W, H) {
+    await drawPhotoFrame(ctx, media, W, H);
+  }
+
+  function setExportStatus(text, pct) {
+    $("#export-status").textContent = text;
+    $("#export-percent").textContent = pct + "%";
+    $("#export-bar").style.width = pct + "%";
+  }
+  function resetExportUI() {
+    $("#export-progress-wrap").classList.add("hidden");
+    $("#btn-start-export").disabled = false;
+    $("#btn-export-share").disabled = true;
+    setExportStatus("Preparando…", 0);
+  }
+
+  async function shareOrSaveExport() {
+    const data = State.lastExport;
+    if (!data) return;
+    const file = new File([data.blob], data.fileName, { type: data.blob.type });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: "MagicStudio", text: "Video exportado" });
+        toast("Compartido", "ok");
+        return;
+      } catch (e) {
+        if (e.name !== "AbortError") logError("share", e);
+      }
+    }
+    // fallback: descarga
+    const url = URL.createObjectURL(data.blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = data.fileName;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    toast("Archivo guardado en descargas", "ok");
+  }
+
+  /* =========================================================
+     EVENTOS GENERALES
+     ========================================================= */
+  function bindUI() {
+    // Home
+    $("#btn-new-project").onclick = async () => {
+      const p = newProject();
+      await DB.saveProject(p);
+      await openProject(p.id);
+    };
+    $("#btn-open-settings").onclick = () => showScreen("screen-settings");
+
+    // Editor
+    $("#btn-back-home").onclick = async () => {
+      if (State.project) await DB.saveProject(State.project);
+      pause();
+      showScreen("screen-home");
+      renderHome();
+    };
+    $("#project-name").oninput = (e) => {
+      State.project.name = e.target.value || "Sin título";
+      scheduleSave();
+    };
+    $("#btn-undo").onclick = undo;
+    $("#btn-redo").onclick = redo;
+    $("#btn-export").onclick = () => {
+      renderExportPresets();
+      updateExportSummary();
+      showScreen("screen-export");
+    };
+
+    // Play
+    $("#btn-play").onclick = () => State.playing ? pause() : play();
+
+    // Timeline zoom
+    $("#btn-timeline-zoom-in").onclick = () => { State.timelineZoom = clamp(State.timelineZoom * 1.25, 20, 400); renderTimeline(); };
+    $("#btn-timeline-zoom-out").onclick = () => { State.timelineZoom = clamp(State.timelineZoom / 1.25, 20, 400); renderTimeline(); };
+
+    // Seek en ruler
+    $("#timeline-ruler").addEventListener("click", (e) => {
+      const rect = e.currentTarget.getBoundingClientRect();
+      const x = e.clientX - rect.left + $("#timeline-scroll").scrollLeft;
+      State.currentTime = clamp(x / State.timelineZoom, 0, computeProjectDuration(State.project));
+      updatePlayhead(); updateTimeLabels(); renderPreviewFrame();
+    });
+
+    // Tools
+    $$(".tool-btn").forEach(b => b.onclick = () => {
+      const tool = b.dataset.tool;
+      $$(".tool-btn").forEach(x => x.classList.remove("active"));
+      b.classList.add("active");
+      if (tool === "media") openModal("modal-import");
+      else if (tool === "text") openModal("modal-text");
+      else if (tool === "audio") showAudioPanel();
+      else if (tool === "cut") showCutPanel();
+      else if (tool === "speed") showSpeedPanel();
+      else if (tool === "format") showFormatPanel();
+    });
+
+    // Import modals
+    $("#file-video").onchange = (e) => { importFiles("video", e.target.files); closeModal("modal-import"); e.target.value = ""; };
+    $("#file-photo").onchange = (e) => { importFiles("photo", e.target.files); closeModal("modal-import"); e.target.value = ""; };
+    $("#file-audio").onchange = (e) => { importFiles("audio", e.target.files); closeModal("modal-import"); e.target.value = ""; };
+
+    // Text modal
+    $("#btn-add-text").onclick = () => {
+      const content = $("#text-content").value.trim();
+      if (!content) { toast("Escribe un texto", "error"); return; }
+      const size = parseInt($("#text-size").value, 10);
+      const color = $("#text-color").value;
+      const bg = $("#text-bg").value;
+      const bgOpacity = parseInt($("#text-bg-opacity").value, 10);
+      const style = $("#text-style").value;
+      const duration = parseFloat($("#text-duration").value) || 3;
+      const track = State.project.tracks.text;
+      let start = 0;
+      for (const c of track) { const e = c.start + c.duration; if (e > start) start = e; }
+      const clip = {
+        id: uid(), content, size, color, bg, bgOpacity, style,
+        start, duration, name: content.slice(0, 24)
+      };
+      track.push(clip);
+      State.selectedClipId = clip.id;
+      markDirty();
+      renderTimeline();
+      renderPreviewFrame();
+      closeModal("modal-text");
+      $("#text-content").value = "";
+      toast("Texto agregado", "ok");
+    };
+
+    // Modales cerrar
+    $$("[data-close]").forEach(b => b.onclick = (e) => {
+      const m = e.target.closest(".modal");
+      if (m) m.classList.add("hidden");
+    });
+
+    // Export
+    $("#btn-export-back").onclick = () => showScreen("screen-editor");
+    $$('input[name="quality"]').forEach(r => r.onchange = updateExportSummary);
+    $("#btn-start-export").onclick = startExport;
+    $("#btn-export-cancel").onclick = () => {
+      if (State.exportAbort) State.exportAbort.abort();
+      resetExportUI();
+      toast("Exportación cancelada");
+    };
+    $("#btn-export-share").onclick = shareOrSaveExport;
+
+    // Settings
+    $("#btn-settings-back").onclick = () => showScreen("screen-home");
+    $$('input[name="theme"]').forEach(r => r.onchange = () => {
+      document.body.classList.toggle("theme-amoled", r.value === "amoled");
+      localStorage.setItem("ms-theme", r.value);
+    });
+    $$('input[name="preview-quality"]').forEach(r => r.onchange = () => {
+      State.previewQuality = r.value;
+      localStorage.setItem("ms-preview", r.value);
+      toast("Calidad de vista previa: " + r.value, "ok");
+    });
+    $("#btn-clear-storage").onclick = async () => {
+      if (!confirm("¿Borrar TODOS los proyectos? Esta acción no se puede deshacer.")) return;
+      await DB.clearAll();
+      State.mediaCache.clear();
+      toast("Almacenamiento limpiado", "ok");
+      renderHome();
+    };
+    $("#btn-save-ai-key").onclick = () => {
+      const v = $("#input-ai-key").value.trim();
+      if (v) localStorage.setItem("ms-ai-key", v); else localStorage.removeItem("ms-ai-key");
+      toast("Clave guardada en tu teléfono", "ok");
+    };
+    $("#btn-test-ai-key").onclick = async () => {
+      const k = localStorage.getItem("ms-ai-key");
+      const status = $("#ai-key-status");
+      status.classList.remove("hidden");
+      if (!k) { status.textContent = "No hay clave guardada."; return; }
+      if (!navigator.onLine) { status.textContent = "Sin conexión a internet."; return; }
+      status.textContent = "Probando conexión…";
+      try {
+        const r = await fetch("https://generativelanguage.googleapis.com/v1/models?key=" + encodeURIComponent(k));
+        if (r.ok) status.textContent = "✅ Conexión correcta.";
+        else status.textContent = "❌ Clave inválida o error " + r.status;
+      } catch (e) {
+        status.textContent = "❌ Error de red.";
+      }
+    };
+
+    // Cargar ajustes guardados
+    const theme = localStorage.getItem("ms-theme") || "dark";
+    document.querySelector(`input[name="theme"][value="${theme}"]`).checked = true;
+    if (theme === "amoled") document.body.classList.add("theme-amoled");
+    const pq = localStorage.getItem("ms-preview") || "medium";
+    document.querySelector(`input[name="preview-quality"][value="${pq}"]`).checked = true;
+    State.previewQuality = pq;
+    const k = localStorage.getItem("ms-ai-key") || "";
+    $("#input-ai-key").value = k;
+
+    // Atajos teclado
+    document.addEventListener("keydown", (e) => {
+      if (!$("#screen-editor").classList.contains("active")) return;
+      if (e.target.matches("input, textarea")) return;
+      if (e.code === "Space") { e.preventDefault(); State.playing ? pause() : play(); }
+      if ((e.ctrlKey || e.metaKey) && e.key === "z") { e.preventDefault(); undo(); }
+      if ((e.ctrlKey || e.metaKey) && (e.key === "y" || (e.shiftKey && e.key === "Z"))) { e.preventDefault(); redo(); }
+      if (e.key === "Delete" || e.key === "Backspace") { if (State.selectedClipId) deleteSelectedClip(); }
+    });
+  }
+
+  /* =========================================================
+     SERVICE WORKER & PWA
+     ========================================================= */
+  async function registerSW() {
+    if (!("serviceWorker" in navigator)) return;
+    try {
+      await navigator.serviceWorker.register("./sw.js");
+    } catch (e) {
+      logError("sw-register", e);
+    }
+  }
+
+  /* =========================================================
+     INIT
+     ========================================================= */
+  async function init() {
+    try {
+      bindUI();
+      await renderHome();
+      await registerSW();
+    } catch (e) {
+      logError("init", e);
+      toast("Error al iniciar la app", "error");
+    }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
+  } else {
+    init();
+  }
 })();
