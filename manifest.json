@@ -1,23 +1,24 @@
 {
-  "name": "MagicStudio — Editor de video gratis",
+  "name": "MagicStudio",
   "short_name": "MagicStudio",
-  "description": "Editor de video 100% gratis que corre en tu navegador. Para YouTube, TikTok, Reels, Shorts y más.",
+  "description": "Editor multimedia móvil gratuito en tu navegador, offline, con gestos táctiles, Canvas 2D e IA acoplable.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#0b0b10",
-  "theme_color": "#0b0b10",
+  "background_color": "#0b0c10",
+  "theme_color": "#0b0c10",
   "lang": "es-MX",
+  "categories": ["photo", "video", "multimedia", "utilities"],
   "icons": [
     {
-      "src": "./icon-192.png",
+      "src": "./icon-192_2.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "./icon-512.png",
+      "src": "./icon-512_2.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
