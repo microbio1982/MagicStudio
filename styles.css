@@ -132,7 +132,7 @@ body.theme-amoled{--bg:#000;--bg-2:#070709;--bg-3:#0c0c12;--line:#1a1a22}
 .empty-state{text-align:center;padding:40px 20px;color:var(--muted)}
 .empty-icon{font-size:3rem;margin-bottom:10px}
 
-/* ============ EDITOR (layout corregido) ============ */
+/* ============ EDITOR ============ */
 .editor-top { flex: 0 0 auto; }
 
 .preview-wrap {
@@ -166,7 +166,6 @@ body.theme-amoled{--bg:#000;--bg-2:#070709;--bg-3:#0c0c12;--line:#1a1a22}
 .time-label { font-variant-numeric: tabular-nums; font-size: .9rem; color: var(--muted); }
 .time-sep { color: var(--muted); }
 
-/* Barra de herramientas SIEMPRE visible */
 .tools-bar {
   flex: 0 0 auto;
   display: flex; gap: 4px; padding: 8px;
@@ -179,14 +178,12 @@ body.theme-amoled{--bg:#000;--bg-2:#070709;--bg-3:#0c0c12;--line:#1a1a22}
 .tool-btn small { font-size: .7rem; color: var(--muted); }
 .tool-btn.active, .tool-btn:active { background: var(--bg-3); }
 
-/* Panel de herramienta */
 .tool-panel { flex: 0 0 auto; background: var(--bg-2); border-bottom: 1px solid var(--line); padding: 10px 12px; max-height: 26vh; overflow: auto; }
 .tool-panel .row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
 .tool-panel .row label { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: .85rem; }
 .tool-panel input[type=range] { flex: 1; min-width: 120px; }
 .tool-panel .actions { display: flex; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
 
-/* Línea de tiempo con alto fijo */
 .timeline-wrap {
   flex: 0 0 auto;
   height: 170px;
