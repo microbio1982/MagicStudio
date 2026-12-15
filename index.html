@@ -4,15 +4,16 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
   <meta name="theme-color" content="#0b0b10" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="description" content="Editor de video 100% gratis que corre en tu navegador. Para YouTube, TikTok, Reels, Shorts y más." />
   <title>MagicStudio — Editor de video gratis</title>
-  <link rel="manifest" href="manifest.json" />
-  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
-  <link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png" />
-  <link rel="apple-touch-icon" href="icons/icon-192.png" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="icon" type="image/png" sizes="512x512" href="./icon-512.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
 
@@ -20,7 +21,7 @@
   <div id="splash" class="splash">
     <div class="splash-bg"></div>
     <div class="splash-content">
-      <img src="icons/splash.png" alt="MagicStudio" class="splash-logo" />
+      <img src="./icon-512.png" alt="MagicStudio" class="splash-logo" />
       <h1 class="splash-title">MAGIC<span class="splash-title-accent">STUDIO</span></h1>
       <div class="splash-loader">
         <div class="splash-loader-bar"></div>
@@ -30,10 +31,10 @@
   </div>
 
   <!-- ============== PANTALLA: INICIO ============== -->
-  <section id="screen-home" class="screen">
+  <section id="screen-home" class="screen active">
     <header class="topbar">
       <div class="brand">
-        <img src="icons/icon-192.png" alt="" class="brand-icon" />
+        <img src="./icon-192.png" alt="" class="brand-icon" />
         <h1>MagicStudio</h1>
       </div>
       <button id="btn-open-settings" class="icon-btn" aria-label="Ajustes">⚙️</button>
@@ -329,6 +330,6 @@
   <!-- ============== TOAST ============== -->
   <div id="toast" class="toast hidden"></div>
 
-  <script src="app.js" defer></script>
+  <script src="./app.js" defer></script>
 </body>
 </html>
