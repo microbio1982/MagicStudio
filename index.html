@@ -1,335 +1,542 @@
 <!DOCTYPE html>
 <html lang="es-MX">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
-  <meta name="theme-color" content="#0b0b10" />
-  <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="description" content="Editor de video 100% gratis que corre en tu navegador. Para YouTube, TikTok, Reels, Shorts y más." />
-  <title>MagicStudio — Editor de video gratis</title>
-  <link rel="manifest" href="./manifest.json" />
-  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
-  <link rel="icon" type="image/png" sizes="512x512" href="./icon-512.png" />
-  <link rel="apple-touch-icon" href="./icon-192.png" />
-  <link rel="stylesheet" href="./styles.css" />
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0c10">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="MagicStudio">
+  <title>MagicStudio — Editor de Video Móvil</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192_2.png">
+  <link rel="apple-touch-icon" href="./icon-192_2.png">
+  <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-
-  <!-- ============== SPLASH SCREEN ============== -->
-  <div id="splash" class="splash">
-    <div class="splash-bg"></div>
+  <!-- PANTALLA DE CARGA (~2.3s) -->
+  <div id="splashScreen" class="splash-screen" aria-label="Cargando MagicStudio">
+    <div class="splash-glow"></div>
     <div class="splash-content">
-      <img src="./icon-512.png" alt="MagicStudio" class="splash-logo" />
-      <h1 class="splash-title">MAGIC<span class="splash-title-accent">STUDIO</span></h1>
-      <div class="splash-loader">
-        <div class="splash-loader-bar"></div>
+      <img src="./icon-512_2.png" alt="MagicStudio" class="splash-icon" width="144" height="144">
+      <h1 class="splash-title">MagicStudio</h1>
+      <p class="splash-subtitle">Edición móvil rápida • 100% gratuito</p>
+      <div class="splash-bar">
+        <div class="splash-bar-fill"></div>
       </div>
-      <p class="splash-sub">Cargando tu estudio mágico…</p>
     </div>
   </div>
 
-  <!-- ============== PANTALLA: INICIO ============== -->
-  <section id="screen-home" class="screen active">
-    <header class="topbar">
-      <div class="brand">
-        <img src="./icon-192.png" alt="" class="brand-icon" />
-        <h1>MagicStudio</h1>
+  <!-- NOTIFICACIONES -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <!-- INPUTS OCULTOS DE IMPORTACIÓN -->
+  <input id="inputMediaImport" type="file" accept="video/*,image/*" multiple hidden>
+  <input id="inputAutocutImport" type="file" accept="video/*,image/*" multiple hidden>
+  <input id="inputOverlayImport" type="file" accept="video/*,image/*" hidden>
+  <input id="inputAudioImport" type="file" accept="audio/*" hidden>
+
+  <!-- ==================== VISTA INICIO ==================== -->
+  <div id="homeView" class="home-view">
+    <header class="home-header">
+      <div class="brand-lockup">
+        <img src="./icon-192_2.png" alt="MagicStudio" class="brand-mini-icon">
+        <div>
+          <span class="brand-name">MagicStudio</span>
+          <span id="homeStatusBadge" class="status-pill">Listo offline</span>
+        </div>
       </div>
-      <button id="btn-open-settings" class="icon-btn" aria-label="Ajustes">⚙️</button>
+      <button id="btnHomeQuickImport" class="btn-primary-sm" type="button">+ Nuevo</button>
     </header>
 
-    <div class="home-hero">
-      <h2>Tus proyectos</h2>
-      <p class="muted">Todo se guarda en tu teléfono. Nada se sube a ningún servidor.</p>
-    </div>
+    <main class="home-scroll">
+      <!-- PANEL: EDICIONES -->
+      <section id="tabEdiciones" class="home-tab-panel active">
+        <div class="hero-banner">
+          <h2 class="hero-title">Edita directo en tu celular</h2>
+          <p class="hero-desc">Gratis, sin marcas de agua obligatorias, con subtítulos, transiciones, audio e IA acoplable.</p>
+          <div class="search-box">
+            <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="11" cy="11" r="7"></circle>
+              <line x1="16.65" y1="16.65" x2="21" y2="21"></line>
+            </svg>
+            <input id="homeSearchInput" type="search" placeholder="Buscar herramientas o proyectos..." autocomplete="off">
+          </div>
+        </div>
 
-    <div class="home-actions">
-      <button id="btn-new-project" class="btn primary big">
-        <span>＋</span> Nuevo proyecto
+        <div class="main-cards-grid">
+          <button id="cardNewProject" class="hero-card hero-card-primary" type="button">
+            <span class="hero-card-icon">
+              <svg class="icon-svg" viewBox="0 0 24 24">
+                <rect x="3" y="5" width="18" height="14" rx="3"></rect>
+                <line x1="12" y1="9" x2="12" y2="15"></line>
+                <line x1="9" y1="12" x2="15" y2="12"></line>
+              </svg>
+            </span>
+            <span class="hero-card-text">
+              <strong>Nuevo proyecto</strong>
+              <span>Importa videos o fotos</span>
+            </span>
+          </button>
+
+          <button id="cardAutoCut" class="hero-card hero-card-secondary" type="button">
+            <span class="hero-card-icon">
+              <svg class="icon-svg" viewBox="0 0 24 24">
+                <path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"></path>
+                <path d="M19 15l.9 2.1 2.1.9-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"></path>
+              </svg>
+            </span>
+            <span class="hero-card-text">
+              <strong>Auto-Edición</strong>
+              <span>Encadena clips y transiciones</span>
+            </span>
+          </button>
+        </div>
+
+        <div class="home-section">
+          <div class="section-head">
+            <h3>Herramientas rápidas</h3>
+            <span class="section-hint">Acceso directo</span>
+          </div>
+          <div id="homeQuickToolsGrid" class="tools-grid">
+            <button class="quick-tool-btn" data-quick-tool="subtitles" data-search="subtitulos texto viral" type="button">
+              <span class="tool-tile-ic"><svg class="icon-svg" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"></rect><line x1="7" y1="13" x2="17" y2="13"></line><line x1="7" y1="16" x2="13" y2="16"></line></svg></span>
+              <span>Subtítulos</span>
+            </button>
+            <button class="quick-tool-btn" data-quick-tool="cover" data-search="portada png miniatura recortar" type="button">
+              <span class="tool-tile-ic"><svg class="icon-svg" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"></rect><circle cx="9" cy="10" r="1.5"></circle><path d="M21 16l-5-4-4 3-3-2-6 5"></path></svg></span>
+              <span>Portada PNG</span>
+            </button>
+            <button class="quick-tool-btn" data-quick-tool="audio" data-search="audio voz microfono tts musica" type="button">
+              <span class="tool-tile-ic"><svg class="icon-svg" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0"></path><line x1="12" y1="18" x2="12" y2="21"></line></svg></span>
+              <span>Voz y Audio</span>
+            </button>
+            <button class="quick-tool-btn" data-quick-tool="ratio" data-search="formato 9:16 reels tiktok aspecto" type="button">
+              <span class="tool-tile-ic"><svg class="icon-svg" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2"></rect><line x1="10" y1="18.5" x2="14" y2="18.5"></line></svg></span>
+              <span>Formato 9:16</span>
+            </button>
+            <button class="quick-tool-btn" data-quick-tool="filters" data-search="filtros color cine" type="button">
+              <span class="tool-tile-ic"><svg class="icon-svg" viewBox="0 0 24 24"><circle cx="12" cy="9" r="5"></circle><circle cx="9" cy="14" r="5"></circle><circle cx="15" cy="14" r="5"></circle></svg></span>
+              <span>Filtros</span>
+            </button>
+            <button class="quick-tool-btn" data-quick-tool="blurbg" data-search="fondo difuminado blur" type="button">
+              <span class="tool-tile-ic"><svg class="icon-svg" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"></rect><rect x="7" y="7" width="10" height="10" rx="1"></rect></svg></span>
+              <span>Fondo Blur</span>
+            </button>
+            <button class="quick-tool-btn" data-quick-tool="aiMedia" data-search="generar ia imagen arte" type="button">
+              <span class="tool-tile-ic accent-ia"><svg class="icon-svg" viewBox="0 0 24 24"><path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8z"></path><rect x="3" y="16" width="6" height="5" rx="1"></rect><rect x="15" y="16" width="6" height="5" rx="1"></rect></svg></span>
+              <span>Generar IA</span>
+            </button>
+            <button class="quick-tool-btn" data-quick-tool="aiAvatar" data-search="avatar ia locutor" type="button">
+              <span class="tool-tile-ic accent-ia"><svg class="icon-svg" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"></circle><path d="M5 20a7 7 0 0 1 14 0"></path></svg></span>
+              <span>Avatar IA</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="home-section">
+          <div class="section-head">
+            <h3>Ideas y plantillas</h3>
+            <span class="section-hint">Un toque</span>
+          </div>
+          <div id="homeIdeasRow" class="ideas-row"></div>
+        </div>
+
+        <div class="home-section">
+          <div class="section-head">
+            <h3>Proyectos recientes</h3>
+            <span class="section-hint">Guardado local</span>
+          </div>
+          <div id="recentProjectsList" class="projects-list"></div>
+        </div>
+      </section>
+
+      <!-- PANEL: PLANTILLAS -->
+      <section id="tabPlantillas" class="home-tab-panel">
+        <div class="pane-header">
+          <h2>Plantillas listas</h2>
+          <p>Elige formato, filtro, transición y subtítulos preconfigurados.</p>
+        </div>
+        <div id="templatesFilterBar" class="chip-bar">
+          <button class="chip-btn active" data-tpl-cat="all" type="button">Todas</button>
+          <button class="chip-btn" data-tpl-cat="vertical" type="button">Vertical 9:16</button>
+          <button class="chip-btn" data-tpl-cat="horizontal" type="button">Horizontal 16:9</button>
+          <button class="chip-btn" data-tpl-cat="social" type="button">Feed 4:5 / 1:1</button>
+        </div>
+        <div id="templatesGrid" class="templates-grid-full"></div>
+      </section>
+
+      <!-- PANEL: LAB. DE IA -->
+      <section id="tabLabIA" class="home-tab-panel">
+        <div class="pane-header">
+          <h2>Lab. de IA acoplable</h2>
+          <p>Usa Gemini API con tu clave gratuita o las herramientas locales sin internet.</p>
+        </div>
+
+        <div id="labAiStatusBanner" class="ai-status-card">
+          <div>
+            <strong>Estado de conexión</strong>
+            <p id="labAiStatusText">Verificando configuración...</p>
+          </div>
+          <button id="labBtnOpenSettings" class="btn-secondary-sm" type="button">Ajustes IA</button>
+        </div>
+
+        <div class="lab-cards-stack">
+          <article class="lab-card">
+            <h3>1. Generar imagen o fondo visual</h3>
+            <textarea id="labImgPrompt" class="field-textarea" rows="2" placeholder="Describe la escena o fondo que deseas crear..."></textarea>
+            <div class="lab-row">
+              <select id="labImgStyle" class="field-select">
+                <option value="neon">Estilo Neón Violeta/Cian</option>
+                <option value="cinema">Estilo Cine Oscuro</option>
+                <option value="minimal">Estilo Minimalista</option>
+                <option value="sunset">Estilo Atardecer</option>
+              </select>
+            </div>
+            <div class="lab-row">
+              <button id="labBtnGenImg" class="btn-primary-sm" type="button">Generar con Gemini</button>
+              <button id="labBtnGenLocalArt" class="btn-secondary-sm" type="button">Arte Local Gratis</button>
+            </div>
+            <div id="labImgResultBox" class="lab-result-box"></div>
+          </article>
+
+          <article class="lab-card">
+            <h3>2. Guionista de subtítulos</h3>
+            <input id="labScriptTopic" class="field-input" type="text" placeholder="Tema del video (ej: consejos de fotografía móvil)">
+            <div class="lab-row">
+              <select id="labScriptTone" class="field-select">
+                <option value="viral">Gancho Viral</option>
+                <option value="tutorial">Tutorial Rápido</option>
+                <option value="story">Reflexión / Story</option>
+              </select>
+              <button id="labBtnGenScript" class="btn-primary-sm" type="button">Generar guion</button>
+            </div>
+            <div id="labScriptResultBox" class="lab-result-box"></div>
+          </article>
+
+          <article class="lab-card">
+            <h3>3. Avatar de IA animado</h3>
+            <div class="lab-row">
+              <input id="labAvatarName" class="field-input" type="text" value="Nova MX" placeholder="Nombre del avatar">
+              <select id="labAvatarStyle" class="field-select">
+                <option value="cyber">Cíber Violeta</option>
+                <option value="studio">Estudio Cian</option>
+                <option value="warm">Creador Dorado</option>
+              </select>
+            </div>
+            <textarea id="labAvatarScript" class="field-textarea" rows="2" placeholder="Texto que dirá tu avatar..."></textarea>
+            <button id="labBtnAddAvatar" class="btn-primary-sm" type="button">Crear proyecto con Avatar</button>
+          </article>
+        </div>
+      </section>
+
+      <!-- PANEL: BIBLIOTECA -->
+      <section id="tabBiblioteca" class="home-tab-panel">
+        <div class="pane-header row-between">
+          <div>
+            <h2>Biblioteca local</h2>
+            <p>Videos, fotos, audios y portadas en este dispositivo.</p>
+          </div>
+          <button id="btnLibraryImport" class="btn-primary-sm" type="button">+ Importar</button>
+        </div>
+        <div id="libraryList" class="library-grid"></div>
+      </section>
+
+      <!-- PANEL: AJUSTES -->
+      <section id="tabAjustes" class="home-tab-panel">
+        <div class="pane-header">
+          <h2>Ajustes</h2>
+          <p>Configura tu clave gratuita de Google AI Studio, almacenamiento y exportación.</p>
+        </div>
+
+        <div class="settings-group">
+          <h3>IA acoplable (Google AI Studio)</h3>
+          <label class="field-label" for="settingApiKey">Clave API gratuita (guardada solo en tu navegador)</label>
+          <div class="lab-row">
+            <input id="settingApiKey" class="field-input" type="password" placeholder="AIza..." autocomplete="off">
+            <button id="btnToggleApiKey" class="btn-secondary-sm" type="button">Ver</button>
+          </div>
+
+          <label class="field-label" for="settingTextModel">Modelo de texto</label>
+          <select id="settingTextModel" class="field-select">
+            <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+            <option value="gemini-3.8-flash">gemini-3.8-flash</option>
+            <option value="gemini-4-hydrogen">gemini-4-hydrogen</option>
+          </select>
+
+          <label class="field-label" for="settingImageModel">Modelo de imagen</label>
+          <select id="settingImageModel" class="field-select">
+            <option value="gemini-2.5-flash-image">gemini-2.5-flash-image</option>
+            <option value="gemini-3.1-flash-image-preview">gemini-3.1-flash-image-preview</option>
+            <option value="gemini-3.1-flash-lite-image">gemini-3.1-flash-lite-image</option>
+          </select>
+
+          <div class="lab-row">
+            <button id="btnTestAiConnection" class="btn-primary-sm" type="button">Probar conexión</button>
+          </div>
+          <p id="aiTestResult" class="settings-help"></p>
+        </div>
+
+        <div class="settings-group">
+          <h3>Almacenamiento y exportación</h3>
+          <label class="field-label" for="settingStorageMode">Modo de almacenamiento</label>
+          <select id="settingStorageMode" class="field-select">
+            <option value="hybrid-beta">Híbrida beta (caché rápida + IndexedDB)</option>
+            <option value="standard">Estándar (IndexedDB directo)</option>
+          </select>
+
+          <label class="field-label" for="settingDefaultFps">FPS de exportación por defecto</label>
+          <select id="settingDefaultFps" class="field-select">
+            <option value="30">30 FPS (Recomendado móvil)</option>
+            <option value="24">24 FPS (Ligero)</option>
+          </select>
+
+          <label class="field-label" for="settingDefaultWatermark">Marca de agua MagicStudio</label>
+          <select id="settingDefaultWatermark" class="field-select">
+            <option value="off">Desactivada (Video limpio)</option>
+            <option value="on">Activada</option>
+          </select>
+
+          <p id="storageUsageLabel" class="settings-help">Calculando espacio local...</p>
+          <div class="lab-row">
+            <button id="btnInstallPwa" class="btn-secondary-sm" type="button" hidden>Instalar MagicStudio PWA</button>
+            <button id="btnClearStorage" class="btn-danger-sm" type="button">Borrar datos locales</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- BARRA INFERIOR DE NAVEGACIÓN -->
+    <nav id="homeBottomNav" class="bottom-nav" aria-label="Navegación principal">
+      <button class="home-nav-btn active" data-home-tab="tabEdiciones" type="button">
+        <svg class="icon-svg" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"></rect><polygon points="10,8 16,11 10,14"></polygon><line x1="7" y1="21" x2="17" y2="21"></line></svg>
+        <span>Ediciones</span>
       </button>
-    </div>
-
-    <div id="projects-list" class="projects-list">
-      <div class="empty-state">
-        <div class="empty-icon">🎬</div>
-        <p>Aún no tienes proyectos.</p>
-        <p class="muted small">Toca "Nuevo proyecto" para empezar.</p>
-      </div>
-    </div>
-  </section>
-
-  <!-- ============== PANTALLA: EDITOR ============== -->
-  <section id="screen-editor" class="screen">
-    <header class="topbar editor-top">
-      <button id="btn-back-home" class="icon-btn" aria-label="Volver">←</button>
-      <input id="project-name" class="project-name-input" type="text" value="Sin título" />
-      <div class="top-actions">
-        <button id="btn-undo" class="icon-btn" aria-label="Deshacer" title="Deshacer">↶</button>
-        <button id="btn-redo" class="icon-btn" aria-label="Rehacer" title="Rehacer">↷</button>
-        <button id="btn-export" class="btn primary small">Exportar</button>
-      </div>
-    </header>
-
-    <!-- Vista previa -->
-    <div id="preview-wrap" class="preview-wrap">
-      <div id="preview-container" class="preview-container">
-        <canvas id="preview-canvas" width="1080" height="1920"></canvas>
-        <div id="text-overlay-layer" class="text-overlay-layer"></div>
-      </div>
-      <div class="preview-controls">
-        <button id="btn-play" class="icon-btn play-btn" aria-label="Reproducir">▶</button>
-        <span id="time-current" class="time-label">00:00.0</span>
-        <span class="time-sep">/</span>
-        <span id="time-total" class="time-label">00:00.0</span>
-      </div>
-    </div>
-
-    <!-- Herramientas -->
-    <nav class="tools-bar">
-      <button class="tool-btn" data-tool="media"><span>📁</span><small>Importar</small></button>
-      <button class="tool-btn" data-tool="text"><span>T</span><small>Texto</small></button>
-      <button class="tool-btn" data-tool="audio"><span>🎵</span><small>Audio</small></button>
-      <button class="tool-btn" data-tool="cut"><span>✂️</span><small>Cortar</small></button>
-      <button class="tool-btn" data-tool="speed"><span>⏩</span><small>Velocidad</small></button>
-      <button class="tool-btn" data-tool="format"><span>📐</span><small>Formato</small></button>
+      <button class="home-nav-btn" data-home-tab="tabPlantillas" type="button">
+        <svg class="icon-svg" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1.5"></rect><rect x="13" y="3" width="8" height="8" rx="1.5"></rect><rect x="3" y="13" width="8" height="8" rx="1.5"></rect><rect x="13" y="13" width="8" height="8" rx="1.5"></rect></svg>
+        <span>Plantillas</span>
+      </button>
+      <button class="home-nav-btn" data-home-tab="tabLabIA" type="button">
+        <svg class="icon-svg" viewBox="0 0 24 24"><path d="M12 2l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"></path><circle cx="18.5" cy="18.5" r="2.5"></circle></svg>
+        <span>Lab. de IA</span>
+      </button>
+      <button class="home-nav-btn" data-home-tab="tabBiblioteca" type="button">
+        <svg class="icon-svg" viewBox="0 0 24 24"><path d="M4 6a2 2 0 0 1 2-2h5l2 2h5a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"></path></svg>
+        <span>Biblioteca</span>
+      </button>
+      <button class="home-nav-btn" data-home-tab="tabAjustes" type="button">
+        <svg class="icon-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+        <span>Ajustes</span>
+      </button>
     </nav>
+  </div>
 
-    <!-- Panel de herramienta -->
-    <div id="tool-panel" class="tool-panel hidden"></div>
-
-    <!-- Línea de tiempo -->
-    <div class="timeline-wrap">
-      <div class="timeline-header">
-        <button id="btn-timeline-zoom-out" class="icon-btn" aria-label="Alejar">−</button>
-        <div id="timeline-ruler" class="timeline-ruler"></div>
-        <button id="btn-timeline-zoom-in" class="icon-btn" aria-label="Acercar">+</button>
+  <!-- ==================== VISTA EDITOR ==================== -->
+  <div id="editorView" class="editor-view hidden">
+    <header class="editor-topbar">
+      <button id="btnBackHome" class="icon-btn" type="button" aria-label="Volver al inicio">
+        <svg class="icon-svg" viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"></polyline></svg>
+      </button>
+      <input id="editorProjectTitle" class="project-name-input" type="text" value="Mi Video" maxlength="40" aria-label="Nombre del proyecto">
+      <div class="editor-top-actions">
+        <button id="btnAspectBadge" class="btn-chip" type="button">9:16</button>
+        <button id="btnUndo" class="icon-btn" type="button" title="Deshacer" aria-label="Deshacer">
+          <svg class="icon-svg" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"></path><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"></path></svg>
+        </button>
+        <button id="btnRedo" class="icon-btn" type="button" title="Rehacer" aria-label="Rehacer">
+          <svg class="icon-svg" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"></path><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"></path></svg>
+        </button>
+        <button id="btnCaptureFrame" class="icon-btn" type="button" title="Capturar PNG" aria-label="Capturar PNG">
+          <svg class="icon-svg" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"></rect><circle cx="12" cy="12.5" r="3"></circle><path d="M8 6l1.5-2h5L16 6"></path></svg>
+        </button>
+        <button id="btnOpenExport" class="btn-export" type="button">Exportar</button>
       </div>
-      <div id="timeline-scroll" class="timeline-scroll">
-        <div id="timeline-tracks" class="timeline-tracks">
-          <div class="track" data-track="video">
-            <div class="track-label">🎬 Video</div>
-            <div class="track-content" data-track-content="video"></div>
-          </div>
-          <div class="track" data-track="audio">
-            <div class="track-label">🎵 Audio</div>
-            <div class="track-content" data-track-content="audio"></div>
-          </div>
-          <div class="track" data-track="text">
-            <div class="track-label">T Texto</div>
-            <div class="track-content" data-track-content="text"></div>
-          </div>
-        </div>
-        <div id="playhead" class="playhead"></div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ============== PANTALLA: EXPORTAR ============== -->
-  <section id="screen-export" class="screen">
-    <header class="topbar">
-      <button id="btn-export-back" class="icon-btn" aria-label="Volver">←</button>
-      <h1>Exportar</h1>
-      <span></span>
     </header>
 
-    <div class="export-body">
-      <div class="card">
-        <h3>Formato</h3>
-        <div id="format-presets" class="preset-grid"></div>
-      </div>
-
-      <div class="card">
-        <h3>Calidad</h3>
-        <div id="quality-options" class="radio-group">
-          <label><input type="radio" name="quality" value="high" checked /> Alta <span class="muted small">(archivo grande)</span></label>
-          <label><input type="radio" name="quality" value="medium" /> Media <span class="muted small">(recomendado)</span></label>
-          <label><input type="radio" name="quality" value="low" /> Ligera <span class="muted small">(rápido)</span></label>
-        </div>
-      </div>
-
-      <div class="card">
-        <h3>Opciones</h3>
-        <label class="row-between">
-          <span>Marca de agua "MagicStudio"</span>
-          <input id="opt-watermark" type="checkbox" />
-        </label>
-        <label class="row-between">
-          <span>Incluir nota "Voz generada con IA" (si aplica)</span>
-          <input id="opt-ainote" type="checkbox" checked />
-        </label>
-      </div>
-
-      <div id="export-summary" class="card summary">
-        <div class="row-between"><span>Resolución</span><strong id="sum-resolution">—</strong></div>
-        <div class="row-between"><span>Duración</span><strong id="sum-duration">—</strong></div>
-        <div class="row-between"><span>Tamaño estimado</span><strong id="sum-size">—</strong></div>
-        <div class="row-between"><span>Formato</span><strong id="sum-format">—</strong></div>
-      </div>
-
-      <div id="export-safezone-hint" class="hint hidden">
-        📱 Guía de zona segura activada para 9:16. Evita poner texto importante en los bordes superior e inferior.
-      </div>
-
-      <div id="export-platform-limits" class="hint">
-        ⏱️ Límites por plataforma: Shorts/TikTok/Reels hasta 60–90 s según la app; YouTube Shorts hasta 60 s; IG Feed hasta 60 s; FB hasta 240 min.
-      </div>
-
-      <div id="export-progress-wrap" class="card hidden">
-        <div class="row-between">
-          <span id="export-status">Preparando…</span>
-          <strong id="export-percent">0%</strong>
-        </div>
-        <div class="progress"><div id="export-bar" class="progress-bar" style="width:0%"></div></div>
-        <div class="row-actions">
-          <button id="btn-export-cancel" class="btn ghost">Cancelar</button>
-          <button id="btn-export-share" class="btn primary" disabled>Compartir / Guardar</button>
-        </div>
-      </div>
-
-      <button id="btn-start-export" class="btn primary big full">Exportar video</button>
-    </div>
-  </section>
-
-  <!-- ============== PANTALLA: AJUSTES ============== -->
-  <section id="screen-settings" class="screen">
-    <header class="topbar">
-      <button id="btn-settings-back" class="icon-btn" aria-label="Volver">←</button>
-      <h1>Ajustes</h1>
-      <span></span>
-    </header>
-
-    <div class="settings-body">
-      <div class="card">
-        <h3>Tema</h3>
-        <div class="radio-group">
-          <label><input type="radio" name="theme" value="dark" checked /> Oscuro</label>
-          <label><input type="radio" name="theme" value="amoled" /> AMOLED</label>
-        </div>
-      </div>
-
-      <div class="card">
-        <h3>Calidad de vista previa</h3>
-        <div class="radio-group">
-          <label><input type="radio" name="preview-quality" value="low" /> Ligera (más rápido)</label>
-          <label><input type="radio" name="preview-quality" value="medium" checked /> Media</label>
-          <label><input type="radio" name="preview-quality" value="high" /> Alta (más lento)</label>
-        </div>
-      </div>
-
-      <div class="card">
-        <h3>Almacenamiento</h3>
-        <p class="muted small">Los proyectos se guardan en tu navegador (IndexedDB).</p>
-        <button id="btn-clear-storage" class="btn danger">Limpiar todos los proyectos</button>
-      </div>
-
-      <div class="card">
-        <h3>Clave de IA (opcional, para fases futuras)</h3>
-        <p class="muted small">Se guarda solo en tu teléfono. Nunca se envía a nuestros servidores (no tenemos).</p>
-        <input id="input-ai-key" type="password" placeholder="Pega tu clave de Google AI Studio" />
-        <div class="row-actions">
-          <button id="btn-save-ai-key" class="btn primary">Guardar</button>
-          <button id="btn-test-ai-key" class="btn ghost">Probar conexión</button>
-        </div>
-        <div id="ai-key-status" class="hint hidden"></div>
-      </div>
-
-      <div class="card">
-        <h3>Acerca de</h3>
-        <p class="muted small">MagicStudio — Editor de video 100% gratis, open source, corre en tu navegador. Nada se sube a ningún servidor. Hecho con ❤️ en México.</p>
+    <!-- PREVIEW LIMPIO -->
+    <div id="previewContainer" class="preview-stage">
+      <div class="canvas-frame">
+        <canvas id="previewCanvas" width="540" height="960"></canvas>
+        <div id="safeZoneOverlay" class="safe-zone-overlay hidden"></div>
       </div>
     </div>
-  </section>
 
-  <!-- ============== MODAL: IMPORTAR ============== -->
-  <div id="modal-import" class="modal hidden" role="dialog" aria-modal="true">
-    <div class="modal-card">
-      <div class="modal-head">
-        <h3>Importar</h3>
-        <button class="icon-btn modal-close" data-close>✕</button>
+    <!-- BARRA DE TRANSPORTE -->
+    <div class="transport-bar">
+      <span id="timecodeDisplay" class="timecode">00:00.0 / 00:05.0</span>
+      <button id="btnPlayPause" class="btn-play" type="button" aria-label="Reproducir o pausar">
+        <svg id="iconPlay" class="icon-svg" viewBox="0 0 24 24"><polygon points="6,4 20,12 6,20"></polygon></svg>
+        <svg id="iconPause" class="icon-svg hidden" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>
+      </button>
+      <div class="transport-right">
+        <input id="timelineZoomRange" class="zoom-slider" type="range" min="36" max="140" value="72" aria-label="Zoom de línea de tiempo">
+        <button id="btnFullscreen" class="icon-btn" type="button" title="Ver en grande" aria-label="Ver en grande">⛶</button>
       </div>
-      <div class="modal-body">
-        <label class="import-option">
-          <input type="file" id="file-video" accept="video/*" multiple />
-          <span>🎬 Video</span>
-        </label>
-        <label class="import-option">
-          <input type="file" id="file-photo" accept="image/*" multiple />
-          <span>🖼️ Foto</span>
-        </label>
-        <label class="import-option">
-          <input type="file" id="file-audio" accept="audio/*" multiple />
-          <span>🎵 Audio</span>
-        </label>
-        <p class="muted small">Los archivos se quedan en tu teléfono.</p>
+    </div>
+
+    <!-- ACCIONES RÁPIDAS DEL CLIP -->
+    <div id="timelineQuickBar" class="timeline-quick-bar">
+      <button id="btnQuickSplit" class="quick-act-btn" type="button">Dividir</button>
+      <button id="btnQuickDuplicate" class="quick-act-btn" type="button">Duplicar</button>
+      <button id="btnQuickMute" class="quick-act-btn" type="button">Silenciar</button>
+      <button id="btnQuickAlign" class="quick-act-btn" type="button">Alinear</button>
+      <button id="btnQuickTransition" class="quick-act-btn" type="button">Transición</button>
+      <button id="btnQuickDelete" class="quick-act-btn danger" type="button">Borrar</button>
+    </div>
+
+    <!-- LÍNEA DE TIEMPO MULTIPISTA -->
+    <div class="timeline-area">
+      <div class="timeline-sidebar">
+        <div class="sidebar-spacer"></div>
+        <button id="btnMuteTrackVideo" class="track-side-btn" type="button" title="Silenciar pista video">🔊</button>
+        <button id="btnMuteTrackOverlay" class="track-side-btn" type="button" title="Ocultar superposiciones">👁</button>
+        <button id="btnHideTrackText" class="track-side-btn" type="button" title="Ocultar textos">👁</button>
+        <button id="btnMuteTrackAudio" class="track-side-btn" type="button" title="Silenciar pista audio">🔊</button>
+      </div>
+
+      <div id="timelineScroll" class="timeline-scroll">
+        <div id="timelineTracks" class="timeline-tracks">
+          <div id="timelineRuler" class="timeline-ruler"></div>
+          <div id="timelinePlayhead" class="timeline-playhead"></div>
+          <div id="trackVideo" class="tl-lane">
+            <button id="btnAddEndClip" class="btn-add-end" type="button" title="Agregar video o foto">+</button>
+          </div>
+          <div id="trackOverlay" class="tl-lane"></div>
+          <div id="trackText" class="tl-lane"></div>
+          <div id="trackAudio" class="tl-lane"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PANEL DESPLEGABLE DE HERRAMIENTA -->
+    <div id="toolDrawer" class="tool-drawer hidden">
+      <div class="tool-drawer-head">
+        <strong id="toolDrawerTitle">Herramienta</strong>
+        <button id="btnCloseToolDrawer" class="icon-btn" type="button" aria-label="Cerrar panel">✕</button>
+      </div>
+      <div id="toolDrawerBody" class="tool-drawer-body"></div>
+    </div>
+
+    <!-- BARRA INFERIOR DESPLAZABLE DE HERRAMIENTAS -->
+    <nav id="editorBottomBar" class="editor-bottom-bar" aria-label="Herramientas de edición">
+      <button class="tool-tab-btn" data-tool="ediciones" type="button">
+        <svg class="icon-svg" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"></circle><circle cx="6" cy="18" r="2.5"></circle><line x1="8" y1="7.5" x2="20" y2="18"></line><line x1="8" y1="16.5" x2="20" y2="6"></line></svg>
+        <span>Ediciones</span>
+      </button>
+      <button class="tool-tab-btn" data-tool="audio" type="button">
+        <svg class="icon-svg" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>
+        <span>Audio</span>
+      </button>
+      <button class="tool-tab-btn" data-tool="texto" type="button">
+        <svg class="icon-svg" viewBox="0 0 24 24"><polyline points="4 7 4 4 20 4 20 7"></polyline><line x1="9" y1="20" x2="15" y2="20"></line><line x1="12" y1="4" x2="12" y2="20"></line></svg>
+        <span>Texto</span>
+      </button>
+      <button class="tool-tab-btn" data-tool="efectos" type="button">
+        <svg class="icon-svg" viewBox="0 0 24 24"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"></path></svg>
+        <span>Efectos</span>
+      </button>
+      <button class="tool-tab-btn" data-tool="superposicion" type="button">
+        <svg class="icon-svg" viewBox="0 0 24 24"><rect x="3" y="3" width="12" height="12" rx="2"></rect><rect x="9" y="9" width="12" height="12" rx="2"></rect></svg>
+        <span>Superposición</span>
+      </button>
+      <button class="tool-tab-btn" data-tool="subtitulos" type="button">
+        <svg class="icon-svg" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"></rect><line x1="6" y1="13" x2="18" y2="13"></line><line x1="6" y1="16" x2="13" y2="16"></line></svg>
+        <span>Subtítulos</span>
+      </button>
+      <button class="tool-tab-btn" data-tool="filtros" type="button">
+        <svg class="icon-svg" viewBox="0 0 24 24"><circle cx="12" cy="9" r="5"></circle><circle cx="9" cy="14" r="5"></circle><circle cx="15" cy="14" r="5"></circle></svg>
+        <span>Filtros</span>
+      </button>
+      <button class="tool-tab-btn" data-tool="ajustar" type="button">
+        <svg class="icon-svg" viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line><line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line><line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line><line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line><line x1="17" y1="16" x2="23" y2="16"></line></svg>
+        <span>Ajustar</span>
+      </button>
+      <button class="tool-tab-btn" data-tool="stickers" type="button">
+        <svg class="icon-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M8 14s1.5 2 4 2 4-2 4-2"></path><line x1="9" y1="9" x2="9.01" y2="9"></line><line x1="15" y1="9" x2="15.01" y2="9"></line></svg>
+        <span>Stickers</span>
+      </button>
+      <button class="tool-tab-btn" data-tool="generarIA" type="button">
+        <svg class="icon-svg" viewBox="0 0 24 24"><path d="M12 2l1.8 4.2L18 8l-4.2 1.8L12 14l-1.8-4.2L6 8l4.2-1.8z"></path><rect x="3" y="16" width="18" height="5" rx="1.5"></rect></svg>
+        <span>Genera IA</span>
+      </button>
+      <button class="tool-tab-btn" data-tool="avatarIA" type="button">
+        <svg class="icon-svg" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg>
+        <span>Avatar IA</span>
+      </button>
+      <button class="tool-tab-btn" data-tool="aspecto" type="button">
+        <svg class="icon-svg" viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="2"></rect></svg>
+        <span>Aspecto</span>
+      </button>
+      <button class="tool-tab-btn" data-tool="fondo" type="button">
+        <svg class="icon-svg" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"></rect><path d="M3 15l5-5 4 4 3-3 6 6"></path></svg>
+        <span>Fondo</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- MODAL VER EN GRANDE / PANTALLA COMPLETA -->
+  <div id="fullscreenModal" class="modal-backdrop hidden">
+    <div class="fullscreen-shell">
+      <button id="btnCloseFullscreen" class="fs-close-btn" type="button" aria-label="Cerrar pantalla completa">✕</button>
+      <canvas id="fullscreenCanvas" width="540" height="960"></canvas>
+      <div class="fs-controls">
+        <button id="btnFsPlayPause" class="btn-primary-sm" type="button">▶</button>
+        <input id="fsScrubber" type="range" min="0" max="5" step="0.05" value="0">
+        <span id="fsTimecode" class="timecode">00:00.0</span>
       </div>
     </div>
   </div>
 
-  <!-- ============== MODAL: TEXTO ============== -->
-  <div id="modal-text" class="modal hidden" role="dialog" aria-modal="true">
+  <!-- MODAL EXPORTAR VIDEO -->
+  <div id="exportModal" class="modal-backdrop hidden">
     <div class="modal-card">
       <div class="modal-head">
-        <h3>Agregar texto</h3>
-        <button class="icon-btn modal-close" data-close>✕</button>
+        <h3>Exportar video</h3>
+        <button id="btnCloseExport" class="icon-btn" type="button" aria-label="Cerrar">✕</button>
       </div>
       <div class="modal-body">
-        <input id="text-content" type="text" placeholder="Escribe tu texto" />
-        <div class="row">
-          <label>Tamaño
-            <input id="text-size" type="range" min="20" max="200" value="80" />
-          </label>
+        <p class="settings-help">Formato: <strong id="exportAspectLabel">9:16 (1080×1920)</strong> • WebM</p>
+
+        <label class="field-label" for="exportFpsSelect">Cuadros por segundo</label>
+        <select id="exportFpsSelect" class="field-select">
+          <option value="30">30 FPS</option>
+          <option value="24">24 FPS</option>
+        </select>
+
+        <label class="field-label" for="exportWatermarkToggle">Marca de agua</label>
+        <select id="exportWatermarkToggle" class="field-select">
+          <option value="off">Sin marca de agua</option>
+          <option value="on">Incluir MagicStudio</option>
+        </select>
+
+        <label class="checkbox-row">
+          <input id="exportAudioToggle" type="checkbox" checked>
+          <span>Incluir audio mezclado</span>
+        </label>
+
+        <div id="exportProgressWrap" class="progress-wrap hidden">
+          <div class="progress-track">
+            <div id="exportProgressBar" class="progress-fill"></div>
+          </div>
+          <p id="exportProgressText" class="settings-help">Preparando...</p>
         </div>
-        <div class="row">
-          <label>Color
-            <input id="text-color" type="color" value="#ffffff" />
-          </label>
-          <label>Fondo
-            <input id="text-bg" type="color" value="#000000" />
-          </label>
-          <label>Opacidad fondo
-            <input id="text-bg-opacity" type="range" min="0" max="100" value="50" />
-          </label>
+
+        <div id="exportResultActions" class="export-done-box hidden">
+          <p id="exportFileNotice" class="settings-help"></p>
+          <div class="lab-row">
+            <button id="btnDownloadExport" class="btn-primary-sm" type="button">Descargar</button>
+            <button id="btnShareExport" class="btn-secondary-sm" type="button">Compartir</button>
+          </div>
         </div>
-        <div class="row">
-          <label>Estilo
-            <select id="text-style">
-              <option value="plain">Plano</option>
-              <option value="tiktok" selected>TikTok</option>
-              <option value="subtitle">Subtítulo</option>
-            </select>
-          </label>
+
+        <div class="lab-row" style="margin-top:12px;">
+          <button id="btnCancelExport" class="btn-danger-sm hidden" type="button">Cancelar</button>
+          <button id="btnStartExport" class="btn-primary-sm" type="button" style="flex:1;">Iniciar exportación</button>
         </div>
-        <div class="row">
-          <label>Duración (s)
-            <input id="text-duration" type="number" min="0.5" step="0.5" value="3" />
-          </label>
-        </div>
-      </div>
-      <div class="modal-foot">
-        <button class="btn ghost" data-close>Cancelar</button>
-        <button id="btn-add-text" class="btn primary">Agregar</button>
       </div>
     </div>
   </div>
 
-  <!-- ============== MODAL: FORMATO ============== -->
-  <div id="modal-format" class="modal hidden" role="dialog" aria-modal="true">
-    <div class="modal-card">
-      <div class="modal-head">
-        <h3>Formato del proyecto</h3>
-        <button class="icon-btn modal-close" data-close>✕</button>
-      </div>
-      <div class="modal-body">
-        <div id="format-list" class="preset-grid"></div>
-      </div>
-    </div>
-  </div>
-
-  <!-- ============== TOAST ============== -->
-  <div id="toast" class="toast hidden"></div>
-
-  <script src="./app.js" defer></script>
+  <script src="./app.js"></script>
 </body>
 </html>
