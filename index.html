@@ -6,19 +6,34 @@
   <meta name="theme-color" content="#0b0b10" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="description" content="Editor de video 100% gratis que corre en tu navegador. Para YouTube, TikTok, Reels, Shorts y más." />
   <title>MagicStudio — Editor de video gratis</title>
   <link rel="manifest" href="manifest.json" />
-  <link rel="icon" type="image/svg+xml" href="icons/icon-192.svg" />
-  <link rel="apple-touch-icon" href="icons/icon-192.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
 
+  <!-- ============== SPLASH SCREEN ============== -->
+  <div id="splash" class="splash">
+    <div class="splash-bg"></div>
+    <div class="splash-content">
+      <img src="icons/splash.png" alt="MagicStudio" class="splash-logo" />
+      <h1 class="splash-title">MAGIC<span class="splash-title-accent">STUDIO</span></h1>
+      <div class="splash-loader">
+        <div class="splash-loader-bar"></div>
+      </div>
+      <p class="splash-sub">Cargando tu estudio mágico…</p>
+    </div>
+  </div>
+
   <!-- ============== PANTALLA: INICIO ============== -->
-  <section id="screen-home" class="screen active">
+  <section id="screen-home" class="screen">
     <header class="topbar">
       <div class="brand">
-        <span class="brand-dot"></span>
+        <img src="icons/icon-192.png" alt="" class="brand-icon" />
         <h1>MagicStudio</h1>
       </div>
       <button id="btn-open-settings" class="icon-btn" aria-label="Ajustes">⚙️</button>
@@ -39,7 +54,7 @@
       <div class="empty-state">
         <div class="empty-icon">🎬</div>
         <p>Aún no tienes proyectos.</p>
-        <p class="muted small">Toca “Nuevo proyecto” para empezar.</p>
+        <p class="muted small">Toca "Nuevo proyecto" para empezar.</p>
       </div>
     </div>
   </section>
@@ -136,11 +151,11 @@
       <div class="card">
         <h3>Opciones</h3>
         <label class="row-between">
-          <span>Marca de agua “MagicStudio”</span>
+          <span>Marca de agua "MagicStudio"</span>
           <input id="opt-watermark" type="checkbox" />
         </label>
         <label class="row-between">
-          <span>Incluir nota “Voz generada con IA” (si aplica)</span>
+          <span>Incluir nota "Voz generada con IA" (si aplica)</span>
           <input id="opt-ainote" type="checkbox" checked />
         </label>
       </div>
