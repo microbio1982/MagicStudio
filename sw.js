@@ -1,4 +1,4 @@
-const CACHE = "magicstudio-v3-fase1";
+const CACHE = "magicstudio-v4-fase1";
 const ASSETS = [
   "./",
   "./index.html",
