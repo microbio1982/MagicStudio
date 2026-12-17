@@ -1,8 +1,3 @@
-Aquí tienes **`app.js`** solo y limpio, en un único bloque listo para copiar con un toque:
-
-### Archivo 5: `app.js`
-
-```javascript
 'use strict';
 
 const STORAGE_KEYS = {
@@ -3137,4 +3132,3 @@ async function initApp() {
 }
 
 document.addEventListener('DOMContentLoaded', initApp);
-```
