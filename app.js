@@ -1,5 +1,9 @@
 'use strict';
 
+/* ============================================================================
+   MAGICSTUDIO PWA — MOTOR MULTIMEDIA EN NAVEGADOR (100% GRATUITO)
+   ============================================================================ */
+
 const STORAGE_KEYS = {
   API_KEY: 'ms_gemini_api_key',
   TEXT_MODEL: 'ms_gemini_text_model',
@@ -181,6 +185,9 @@ const PROJECT_TEMPLATES = [
 
 const STICKERS_LIST = ['🔥', '✨', '⚡', '🎬', '💜', '🚀', '👇', '💯', '😂', '🎯', '🎵', '📌', 'MX', 'NEW'];
 
+/* ============================================================================
+   ALMACENAMIENTO MODULAR (IndexedDB + localStorage + Híbrida Beta)
+   ============================================================================ */
 class StorageManager {
   constructor() {
     this.db = null;
@@ -190,7 +197,7 @@ class StorageManager {
   }
 
   getMode() {
-    return localStorage.getItem(STORAGE_KEYS.STORAGE_MODE) || 'hybrid-beta';
+    return localStorage.getItem(STORAGE_KEYS.STORAGE_MODE) || 'standard';
   }
 
   async init() {
@@ -282,6 +289,9 @@ class StorageManager {
 
 const storage = new StorageManager();
 
+/* ============================================================================
+   ESTADO GLOBAL DE LA APLICACIÓN Y POOL MULTIMEDIA
+   ============================================================================ */
 const state = {
   project: null,
   selectedClipId: null,
@@ -292,10 +302,10 @@ const state = {
   showSafeZone: false,
   undoStack: [],
   redoStack: [],
-  mediaCache: new Map(),
+  mediaCache: new Map(),      // mediaId -> { record, url, el, fallbackCanvas, thumbUrl }
   audioCtx: null,
   audioDestination: null,
-  audioNodes: new Map(),
+  audioNodes: new Map(),      // mediaId -> { source, gain }
   rafId: null,
   lastFrameTs: 0,
   deferredInstallPrompt: null,
@@ -333,6 +343,9 @@ function createEmptyProject(name = 'Proyecto sin título', overrides = {}) {
   };
 }
 
+/* ============================================================================
+   UTILIDADES UI, TOASTS Y REFERENCIAS DOM
+   ============================================================================ */
 const $ = (id) => document.getElementById(id);
 
 function showToast(msg, isError = false, duration = 3200) {
@@ -371,11 +384,14 @@ function getSelectedClip() {
   return state.project.clips.find((c) => c.id === state.selectedClipId) || null;
 }
 
+/* ============================================================================
+   GESTIÓN DE DESHACER / REHACER Y GUARDADO AUTOMÁTICO
+   ============================================================================ */
 let saveDebounceTimer = null;
 
-function pushUndoState(customSnapshot = null) {
+function pushUndoState() {
   if (!state.project) return;
-  const snapshot = customSnapshot || JSON.stringify(state.project);
+  const snapshot = JSON.stringify(state.project);
   state.undoStack.push(snapshot);
   if (state.undoStack.length > 35) state.undoStack.shift();
   state.redoStack = [];
@@ -440,6 +456,9 @@ function captureCanvasThumbDataUrl() {
   }
 }
 
+/* ============================================================================
+   CARGA Y REUTILIZACIÓN DE ELEMENTOS MULTIMEDIA (CERO PARPADEO)
+   ============================================================================ */
 async function registerMediaBlob(blob, name, mediaTypeHint = '', source = 'imported') {
   const id = uid('med');
   const mimeType = blob.type || (mediaTypeHint === 'audio' ? 'audio/webm' : 'image/png');
@@ -546,16 +565,11 @@ async function ensureMediaLoaded(recordOrId) {
     el.src = url;
     el.preload = 'auto';
     el.playsInline = true;
-    el.muted = false;
+    el.muted = false; // el volumen se controla con AudioContext o el.volume
     el.crossOrigin = 'anonymous';
     fallbackCanvas = document.createElement('canvas');
     fallbackCanvas.width = record.width || 540;
     fallbackCanvas.height = record.height || 960;
-    el.onseeked = () => {
-      if (!state.isPlaying && !state.isExporting) {
-        renderPreviewOnce();
-      }
-    };
     await new Promise((res) => {
       const finish = () => res();
       el.onloadeddata = finish;
@@ -588,6 +602,9 @@ async function preloadProjectMedia(project) {
   await Promise.all([...mediaIds].map((id) => ensureMediaLoaded(id)));
 }
 
+/* ============================================================================
+   AUDIO CONTEXT Y MEZCLA PARA VISTA PREVIA Y EXPORTACIÓN
+   ============================================================================ */
 function ensureAudioContext() {
   if (!state.audioCtx) {
     const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -629,6 +646,9 @@ function pauseAllMediaElements() {
   }
 }
 
+/* ============================================================================
+   CREACIÓN DE CLIPS Y MANIPULACIÓN EN LÍNEA DE TIEMPO
+   ============================================================================ */
 function makeVideoOrImageClip(mediaRecord, startTime) {
   return {
     id: uid('clip'),
@@ -737,6 +757,9 @@ function getNextVideoEndTime() {
     .reduce((acc, c) => Math.max(acc, c.start + c.duration), 0);
 }
 
+/* ============================================================================
+   RENDERIZADO CANVAS 2D (VISTA PREVIA SIN PARPADEO Y EXPORTACIÓN)
+   ============================================================================ */
 function syncPreviewCanvasDimensions() {
   if (!state.project) return;
   const preset = ASPECT_PRESETS[state.project.aspectRatio] || ASPECT_PRESETS['9:16'];
@@ -753,6 +776,7 @@ function drawFrameToCanvas(ctx, width, height, t, isExporting = false) {
   const proj = state.project;
   if (!proj) return;
 
+  // 1. Fondo base
   ctx.save();
   ctx.filter = 'none';
   if (proj.bgMode === 'gradient') {
@@ -767,6 +791,7 @@ function drawFrameToCanvas(ctx, width, height, t, isExporting = false) {
   }
   ctx.restore();
 
+  // 2. Clips de pista Video ordenados
   const videoClips = proj.clips
     .filter((c) => c.track === 'video')
     .sort((a, b) => a.start - b.start);
@@ -775,6 +800,7 @@ function drawFrameToCanvas(ctx, width, height, t, isExporting = false) {
   const activeClip = activeIdx >= 0 ? videoClips[activeIdx] : null;
   const prevClip = activeIdx > 0 ? videoClips[activeIdx - 1] : null;
 
+  // Comprobar transición de entrada en activeClip
   let drawnTransition = false;
   if (
     activeClip &&
@@ -796,6 +822,7 @@ function drawFrameToCanvas(ctx, width, height, t, isExporting = false) {
     drawMediaClip(ctx, width, height, activeClip, t, proj.bgMode, isExporting, 1, 0, 1);
   }
 
+  // 3. Superposiciones, Stickers y Avatares
   if (!proj.trackStates?.overlayHidden) {
     const overlays = proj.clips
       .filter((c) => c.track === 'overlay' && t >= c.start && t < c.start + c.duration)
@@ -805,6 +832,7 @@ function drawFrameToCanvas(ctx, width, height, t, isExporting = false) {
     }
   }
 
+  // 4. Textos y Subtítulos animados
   if (!proj.trackStates?.textHidden) {
     const texts = proj.clips
       .filter((c) => c.track === 'text' && t >= c.start && t < c.start + c.duration)
@@ -814,19 +842,17 @@ function drawFrameToCanvas(ctx, width, height, t, isExporting = false) {
     }
   }
 
+  // 5. Efectos globales sobre el clip activo
   if (activeClip && activeClip.effect && activeClip.effect !== 'none') {
     drawPostEffect(ctx, width, height, activeClip.effect, t);
   }
 }
 
-function getDrawableSourceForClip(clip, t, isExporting, forceFallback = false) {
+function getDrawableSourceForClip(clip, t, isExporting) {
   const entry = state.mediaCache.get(clip.mediaId);
   if (!entry || !entry.el) return null;
 
   if (clip.mediaType === 'video') {
-    if (forceFallback && entry.fallbackCanvas) {
-      return entry.fallbackCanvas;
-    }
     const v = entry.el;
     const targetLocal = Math.max(0, Math.min(clip.maxDuration - 0.02, (clip.trimStart || 0) + (t - clip.start)));
 
@@ -856,14 +882,15 @@ function getDrawableSourceForClip(clip, t, isExporting, forceFallback = false) {
   return entry.el;
 }
 
-function drawMediaClip(ctx, width, height, clip, t, bgMode, isExporting, alpha = 1, offsetX = 0, scaleMul = 1, extraBlur = 0, forceFallback = false) {
-  const source = getDrawableSourceForClip(clip, t, isExporting, forceFallback);
+function drawMediaClip(ctx, width, height, clip, t, bgMode, isExporting, alpha = 1, offsetX = 0, scaleMul = 1, extraBlur = 0) {
+  const source = getDrawableSourceForClip(clip, t, isExporting);
   if (!source) return;
 
   const srcW = source.videoWidth || source.naturalWidth || source.width || width;
   const srcH = source.videoHeight || source.naturalHeight || source.height || height;
   if (!srcW || !srcH) return;
 
+  // Fondo difuminado automático si el clip no llena todo el lienzo
   if (bgMode === 'blur') {
     ctx.save();
     ctx.globalAlpha = alpha;
@@ -877,6 +904,7 @@ function drawMediaClip(ctx, width, height, clip, t, bgMode, isExporting, alpha =
     ctx.restore();
   }
 
+  // Filtro y ajustes de color reales
   const presetCss = (FILTER_PRESETS[clip.filter || 'none'] || FILTER_PRESETS.none).css;
   const adjCss = `brightness(${clip.brightness ?? 100}%) contrast(${clip.contrast ?? 100}%) saturate(${clip.saturation ?? 100}%)`;
   const blurCss = extraBlur > 0 ? `blur(${extraBlur}px)` : '';
@@ -909,20 +937,19 @@ function drawMediaClip(ctx, width, height, clip, t, bgMode, isExporting, alpha =
 function drawVideoTransition(ctx, width, height, prevClip, activeClip, t, progress, bgMode, isExporting) {
   const type = activeClip.transitionIn.type;
   const tailTime = prevClip.start + prevClip.duration - 0.04;
-  const sameMedia = prevClip.mediaId && prevClip.mediaId === activeClip.mediaId;
 
   if (type === 'fade') {
-    drawMediaClip(ctx, width, height, prevClip, tailTime, bgMode, isExporting, 1 - progress, 0, 1, 0, sameMedia);
+    drawMediaClip(ctx, width, height, prevClip, tailTime, bgMode, isExporting, 1 - progress, 0, 1);
     drawMediaClip(ctx, width, height, activeClip, t, bgMode, isExporting, progress, 0, 1);
   } else if (type === 'slide') {
     const ease = 1 - Math.pow(1 - progress, 3);
-    drawMediaClip(ctx, width, height, prevClip, tailTime, bgMode, isExporting, 1, -width * ease, 1, 0, sameMedia);
+    drawMediaClip(ctx, width, height, prevClip, tailTime, bgMode, isExporting, 1, -width * ease, 1);
     drawMediaClip(ctx, width, height, activeClip, t, bgMode, isExporting, 1, width * (1 - ease), 1);
   } else if (type === 'zoom') {
-    drawMediaClip(ctx, width, height, prevClip, tailTime, bgMode, isExporting, 1 - progress, 0, 1 + 0.16 * progress, 0, sameMedia);
+    drawMediaClip(ctx, width, height, prevClip, tailTime, bgMode, isExporting, 1 - progress, 0, 1 + 0.16 * progress);
     drawMediaClip(ctx, width, height, activeClip, t, bgMode, isExporting, progress, 0, 1.16 - 0.16 * progress);
   } else if (type === 'blur') {
-    drawMediaClip(ctx, width, height, prevClip, tailTime, bgMode, isExporting, 1 - progress, 0, 1, progress * 14, sameMedia);
+    drawMediaClip(ctx, width, height, prevClip, tailTime, bgMode, isExporting, 1 - progress, 0, 1, progress * 14);
     drawMediaClip(ctx, width, height, activeClip, t, bgMode, isExporting, progress, 0, 1, (1 - progress) * 14);
   } else {
     drawMediaClip(ctx, width, height, activeClip, t, bgMode, isExporting, 1, 0, 1);
@@ -969,6 +996,7 @@ function drawAnimatedAvatar(ctx, cx, cy, size, ov, t) {
   const pulse = 1 + Math.sin(localT * 4) * 0.03;
   const r = (size / 2) * pulse;
 
+  // Aura circular
   const grad = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
   grad.addColorStop(0, c1);
   grad.addColorStop(1, c2);
@@ -980,6 +1008,7 @@ function drawAnimatedAvatar(ctx, cx, cy, size, ov, t) {
   ctx.strokeStyle = grad;
   ctx.stroke();
 
+  // Cabeza y hombros estilizados
   ctx.fillStyle = grad;
   ctx.beginPath();
   ctx.arc(cx, cy - r * 0.16, r * 0.28, 0, Math.PI * 2);
@@ -989,6 +1018,7 @@ function drawAnimatedAvatar(ctx, cx, cy, size, ov, t) {
   ctx.arc(cx, cy + r * 0.62, r * 0.46, Math.PI, Math.PI * 2);
   ctx.fill();
 
+  // Ojos y boca hablando sincronizada con ondas
   ctx.fillStyle = '#0b0c10';
   ctx.beginPath();
   ctx.arc(cx - r * 0.1, cy - r * 0.2, r * 0.04, 0, Math.PI * 2);
@@ -1000,6 +1030,7 @@ function drawAnimatedAvatar(ctx, cx, cy, size, ov, t) {
   ctx.ellipse(cx, cy - r * 0.04, r * 0.08, r * mouthOpen, 0, 0, Math.PI * 2);
   ctx.fill();
 
+  // Etiqueta del presentador
   ctx.font = `700 ${Math.max(12, Math.round(size * 0.1))}px system-ui, sans-serif`;
   ctx.textAlign = 'center';
   ctx.fillStyle = '#ffffff';
@@ -1052,6 +1083,7 @@ function drawTextClip(ctx, width, height, clip, t) {
   ctx.translate(cx, cy);
   ctx.scale(textScale, textScale);
 
+  // Fondo cápsula si bgOpacity > 0
   if ((clip.bgOpacity ?? 0) > 0.02) {
     let widest = 0;
     for (const ln of lines) widest = Math.max(widest, ctx.measureText(ln).width);
@@ -1122,7 +1154,7 @@ function drawPostEffect(ctx, width, height, effect, t) {
       ctx.fillRect(0, y, width, 2);
     }
   } else if (effect === 'glitch') {
-    const bandY = (t * 190) % height;
+    const bandY = ((t * 190) % height);
     ctx.fillStyle = 'rgba(34, 211, 238, 0.22)';
     ctx.fillRect(0, bandY, width, 10);
     ctx.fillStyle = 'rgba(168, 85, 247, 0.22)';
@@ -1150,10 +1182,8 @@ function renderPreviewOnce() {
 
   if (!$('fullscreenModal').classList.contains('hidden')) {
     const fsCanvas = $('fullscreenCanvas');
-    if (fsCanvas.width !== canvas.width || fsCanvas.height !== canvas.height) {
-      fsCanvas.width = canvas.width;
-      fsCanvas.height = canvas.height;
-    }
+    fsCanvas.width = canvas.width;
+    fsCanvas.height = canvas.height;
     fsCanvas.getContext('2d').drawImage(canvas, 0, 0);
     $('fsTimecode').textContent = formatTime(state.currentTime);
     $('fsScrubber').max = getProjectDuration();
@@ -1163,10 +1193,16 @@ function renderPreviewOnce() {
   $('timecodeDisplay').textContent = `${formatTime(state.currentTime)} / ${formatTime(getProjectDuration())}`;
 }
 
+/* ============================================================================
+   REPRODUCCIÓN EN TIEMPO REAL Y SINCRONÍA DE AUDIO
+   ============================================================================ */
 function togglePlay() {
   if (!state.project) return;
-  if (state.isPlaying) stopPlayback();
-  else startPlayback();
+  if (state.isPlaying) {
+    stopPlayback();
+  } else {
+    startPlayback();
+  }
 }
 
 function startPlayback() {
@@ -1178,6 +1214,7 @@ function startPlayback() {
   state.lastFrameTs = performance.now();
   updatePlayIcons();
 
+  // Activar TTS si hay avatares con guion que inicien cerca del playhead
   triggerAvatarSpeechIfAny(state.currentTime);
 
   const tick = (now) => {
@@ -1260,6 +1297,7 @@ function syncActiveAudioVolumes(t) {
         entry.el.volume = Math.max(0, Math.min(1, vol));
       }
     } else if (!entry.el.paused) {
+      // Solo pausar si otro clip activo no usa el mismo mediaId
       const usedElsewhere = activeClips.some(
         (other) => other.mediaId === clip.mediaId && t >= other.start && t < other.start + other.duration
       );
@@ -1273,9 +1311,14 @@ function triggerAvatarSpeechIfAny(t) {
   const av = state.project.clips.find(
     (c) => c.mediaType === 'avatar' && c.avatarScript && t >= c.start && t < c.start + c.duration
   );
-  if (av) speakTextBrowser(av.avatarScript);
+  if (av) {
+    speakTextBrowser(av.avatarScript);
+  }
 }
 
+/* ============================================================================
+   LÍNEA DE TIEMPO TÁCTIL (LONG-PRESS + ARRASTRE FLUIDO SIN RE-RENDER)
+   ============================================================================ */
 function updatePlayheadPositionOnly() {
   const x = state.currentTime * state.pxPerSec;
   $('timelinePlayhead').style.transform = `translateX(${x}px)`;
@@ -1290,6 +1333,7 @@ function renderTimeline() {
   const tracksContainer = $('timelineTracks');
   tracksContainer.style.width = `${totalWidth}px`;
 
+  // Regla
   const ruler = $('timelineRuler');
   ruler.innerHTML = '';
   const stepSec = px < 50 ? 2 : 1;
@@ -1301,6 +1345,7 @@ function renderTimeline() {
     ruler.appendChild(tick);
   }
 
+  // Limpiar carriles preservando btnAddEndClip
   const addEndBtn = $('btnAddEndClip');
   ['trackVideo', 'trackOverlay', 'trackText', 'trackAudio'].forEach((id) => {
     const lane = $(id);
@@ -1309,6 +1354,7 @@ function renderTimeline() {
     });
   });
 
+  // Ordenar video clips para detectar transiciones adyacentes
   const videoSorted = state.project.clips
     .filter((c) => c.track === 'video')
     .sort((a, b) => a.start - b.start);
@@ -1326,6 +1372,7 @@ function renderTimeline() {
     el.style.left = `${clip.start * px}px`;
     el.style.width = `${Math.max(24, clip.duration * px)}px`;
 
+    // Asas izquierda y derecha
     const handleL = document.createElement('div');
     handleL.className = 'tl-trim-handle left';
     handleL.dataset.handle = 'left';
@@ -1334,6 +1381,7 @@ function renderTimeline() {
     handleR.className = 'tl-trim-handle right';
     handleR.dataset.handle = 'right';
 
+    // Botón flotante de borrar en long-press
     const delBtn = document.createElement('button');
     delBtn.className = 'tl-longpress-delete';
     delBtn.type = 'button';
@@ -1366,6 +1414,7 @@ function renderTimeline() {
     el.appendChild(handleR);
     el.appendChild(delBtn);
 
+    // Botón de transición si es clip de video adyacente a otro
     if (clip.track === 'video') {
       const idx = videoSorted.findIndex((v) => v.id === clip.id);
       if (idx > 0) {
@@ -1391,6 +1440,7 @@ function renderTimeline() {
     $(laneId).appendChild(el);
   }
 
+  // Posicionar botón (+) al final de video
   const endVideo = getNextVideoEndTime();
   addEndBtn.style.left = `${endVideo * px + 8}px`;
 
@@ -1399,7 +1449,7 @@ function renderTimeline() {
 }
 
 function attachClipTouchGestures(el, clip) {
-  let mode = null;
+  let mode = null; // 'move' | 'left' | 'right'
   let startX = 0;
   let startY = 0;
   let origStart = 0;
@@ -1407,7 +1457,6 @@ function attachClipTouchGestures(el, clip) {
   let origTrim = 0;
   let hasMoved = false;
   let longPressTimer = null;
-  let snapshotBeforeDrag = null;
 
   el.addEventListener('pointerdown', (e) => {
     const handle = e.target.closest('.tl-trim-handle');
@@ -1418,10 +1467,10 @@ function attachClipTouchGestures(el, clip) {
     origDur = clip.duration;
     origTrim = clip.trimStart || 0;
     hasMoved = false;
-    snapshotBeforeDrag = JSON.stringify(state.project);
 
     el.setPointerCapture(e.pointerId);
 
+    // Long-press: muestra botón de borrar y controles sin bloquear el arrastre lateral
     if (mode === 'move') {
       longPressTimer = setTimeout(() => {
         if (!hasMoved) {
@@ -1452,6 +1501,7 @@ function attachClipTouchGestures(el, clip) {
 
     if (mode === 'move') {
       let nextStart = Math.max(0, origStart + dt);
+      // Imán suave al playhead
       if (Math.abs(nextStart - state.currentTime) < 0.08) {
         nextStart = state.currentTime;
       }
@@ -1485,7 +1535,9 @@ function attachClipTouchGestures(el, clip) {
     try { el.releasePointerCapture(e.pointerId); } catch {}
 
     if (hasMoved) {
-      pushUndoState(snapshotBeforeDrag);
+      // Guardar snapshot previo para Undo manualmente sin perder el cambio ya aplicado
+      state.redoStack = [];
+      updateUndoRedoButtons();
       renderTimeline();
       scheduleSaveProject();
     } else {
@@ -1548,6 +1600,9 @@ function syncEditorAfterStateChange() {
   if (state.activeTool) renderToolDrawerContent(state.activeTool);
 }
 
+/* ============================================================================
+   ACCIONES DE EDICIÓN DE CLIPS
+   ============================================================================ */
 function splitSelectedClip() {
   const clip = getSelectedClip();
   if (!clip) return showToast('Selecciona primero un clip para dividirlo');
@@ -1629,6 +1684,9 @@ function updateTrackToggleIcons() {
   $('btnMuteTrackAudio').textContent = ts.audioMuted ? '🔇' : '🔊';
 }
 
+/* ============================================================================
+   HERRAMIENTAS DE LA BARRA INFERIOR DEL EDITOR
+   ============================================================================ */
 function openToolDrawer(toolKey) {
   state.activeTool = toolKey;
   document.querySelectorAll('.tool-tab-btn').forEach((b) => {
@@ -1660,12 +1718,12 @@ function renderToolDrawerContent(toolKey) {
     titleEl.textContent = 'Ediciones del clip';
     body.innerHTML = `
       <div class="drawer-grid">
-        <button class="drawer-option-btn" id="drBtnImport" type="button">+ Video/Foto</button>
-        <button class="drawer-option-btn" id="drBtnSplit" type="button">Dividir aquí</button>
-        <button class="drawer-option-btn" id="drBtnDup" type="button">Duplicar</button>
-        <button class="drawer-option-btn" id="drBtnAlign" type="button">Alinear clips</button>
-        <button class="drawer-option-btn" id="drBtnTrans" type="button">Transición</button>
-        <button class="drawer-option-btn" id="drBtnDel" type="button">Borrar clip</button>
+        <button class="drawer-option-btn" id="drBtnImport">+ Video/Foto</button>
+        <button class="drawer-option-btn" id="drBtnSplit">Dividir aquí</button>
+        <button class="drawer-option-btn" id="drBtnDup">Duplicar</button>
+        <button class="drawer-option-btn" id="drBtnAlign">Alinear clips</button>
+        <button class="drawer-option-btn" id="drBtnTrans">Transición</button>
+        <button class="drawer-option-btn" id="drBtnDel">Borrar clip</button>
       </div>
     `;
     $('drBtnImport').onclick = () => triggerMediaImport('addToCurrent');
@@ -1673,7 +1731,7 @@ function renderToolDrawerContent(toolKey) {
     $('drBtnDup').onclick = duplicateSelectedClip;
     $('drBtnAlign').onclick = alignVideoClipsNoGaps;
     $('drBtnTrans').onclick = () => openToolDrawer('transicion');
-    $('drBtnDel').onclick = () => (clip ? deleteClipById(clip.id) : showToast('Selecciona un clip'));
+    $('drBtnDel').onclick = () => clip ? deleteClipById(clip.id) : showToast('Selecciona un clip');
   } else if (toolKey === 'transicion') {
     titleEl.textContent = 'Transición de entrada';
     const target = clip && clip.track === 'video' ? clip : activeVideo;
@@ -1687,7 +1745,6 @@ function renderToolDrawerContent(toolKey) {
     grid.className = 'drawer-grid';
     Object.entries(TRANSITION_PRESETS).forEach(([k, label]) => {
       const b = document.createElement('button');
-      b.type = 'button';
       b.className = `drawer-option-btn${curType === k ? ' active' : ''}`;
       b.textContent = label;
       b.onclick = () => {
@@ -1714,19 +1771,16 @@ function renderToolDrawerContent(toolKey) {
     const audioClip = clip && (clip.track === 'audio' || clip.track === 'video') ? clip : activeVideo;
     body.innerHTML = `
       <div class="lab-row">
-        <button class="btn-primary-sm" id="drBtnImportAudio" type="button">+ Importar música</button>
-        <button class="btn-secondary-sm" id="drBtnRecMic" type="button">${state.isRecordingMic ? '⏹ Detener mic' : '🎙 Grabar voz'}</button>
+        <button class="btn-primary-sm" id="drBtnImportAudio">+ Importar música</button>
+        <button class="btn-secondary-sm" id="drBtnRecMic">${state.isRecordingMic ? '⏹ Detener mic' : '🎙 Grabar voz'}</button>
       </div>
       <div class="lab-row">
         <input class="field-input" id="drTtsInput" type="text" placeholder="Escribe texto para locución gratuita (TTS)..." />
-        <button class="btn-secondary-sm" id="drBtnSpeakTts" type="button">Probar TTS</button>
+        <button class="btn-secondary-sm" id="drBtnSpeakTts">Probar TTS</button>
       </div>
       <p class="settings-help">La locución TTS se reproduce en vivo desde el navegador. Para incluir voz dentro del video .webm exportado, usa la grabadora de micrófono.</p>
     `;
-    $('drBtnImportAudio').onclick = () => {
-      $('inputAudioImport').value = '';
-      $('inputAudioImport').click();
-    };
+    $('drBtnImportAudio').onclick = () => $('inputAudioImport').click();
     $('drBtnRecMic').onclick = toggleMicRecording;
     $('drBtnSpeakTts').onclick = () => {
       const txt = $('drTtsInput').value.trim();
@@ -1742,9 +1796,18 @@ function renderToolDrawerContent(toolKey) {
         <div class="range-row"><span>Fade Out (${(audioClip.fadeOut ?? 0).toFixed(1)}s)</span><input id="drFadeOut" type="range" min="0" max="2" step="0.1" value="${audioClip.fadeOut ?? 0}" /></div>
       `;
       body.appendChild(ctrl);
-      $('drVolRange').oninput = (e) => { audioClip.volume = Number(e.target.value); scheduleSaveProject(); };
-      $('drFadeIn').oninput = (e) => { audioClip.fadeIn = Number(e.target.value); scheduleSaveProject(); };
-      $('drFadeOut').oninput = (e) => { audioClip.fadeOut = Number(e.target.value); scheduleSaveProject(); };
+      $('drVolRange').oninput = (e) => {
+        audioClip.volume = Number(e.target.value);
+        scheduleSaveProject();
+      };
+      $('drFadeIn').oninput = (e) => {
+        audioClip.fadeIn = Number(e.target.value);
+        scheduleSaveProject();
+      };
+      $('drFadeOut').oninput = (e) => {
+        audioClip.fadeOut = Number(e.target.value);
+        scheduleSaveProject();
+      };
     }
   } else if (toolKey === 'texto' || toolKey === 'subtitulos') {
     titleEl.textContent = toolKey === 'subtitulos' ? 'Plantillas de Subtítulos' : 'Editor de Texto';
@@ -1754,7 +1817,7 @@ function renderToolDrawerContent(toolKey) {
     addBar.className = 'lab-row';
     addBar.innerHTML = `
       <input class="field-input" id="drNewTextVal" type="text" placeholder="Escribe tu texto o subtítulo..." value="${txtClip ? txtClip.text.replace(/"/g, '&quot;') : ''}" />
-      <button class="btn-primary-sm" id="drApplyTextBtn" type="button">${txtClip ? 'Actualizar' : '+ Agregar'}</button>
+      <button class="btn-primary-sm" id="drApplyTextBtn">${txtClip ? 'Actualizar' : '+ Agregar'}</button>
     `;
     body.appendChild(addBar);
 
@@ -1767,7 +1830,6 @@ function renderToolDrawerContent(toolKey) {
     tplGrid.className = 'drawer-grid';
     Object.entries(SUBTITLE_TEMPLATES).forEach(([k, tpl]) => {
       const b = document.createElement('button');
-      b.type = 'button';
       b.className = `drawer-option-btn${txtClip?.template === k ? ' active' : ''}`;
       b.textContent = tpl.name;
       b.onclick = () => {
@@ -1815,7 +1877,6 @@ function renderToolDrawerContent(toolKey) {
       swatches.className = 'color-swatches';
       colors.forEach((col) => {
         const s = document.createElement('button');
-        s.type = 'button';
         s.className = `swatch-btn${txtClip.color === col ? ' active' : ''}`;
         s.style.background = col;
         s.onclick = () => {
@@ -1837,7 +1898,6 @@ function renderToolDrawerContent(toolKey) {
         ['typewriter', 'Máquina']
       ].forEach(([ak, al]) => {
         const b = document.createElement('button');
-        b.type = 'button';
         b.className = `drawer-option-btn${txtClip.animation === ak ? ' active' : ''}`;
         b.textContent = al;
         b.onclick = () => {
@@ -1867,7 +1927,6 @@ function renderToolDrawerContent(toolKey) {
     grid.className = 'drawer-grid';
     Object.entries(FILTER_PRESETS).forEach(([k, f]) => {
       const b = document.createElement('button');
-      b.type = 'button';
       b.className = `drawer-option-btn${activeVideo.filter === k ? ' active' : ''}`;
       b.textContent = f.label;
       b.onclick = () => {
@@ -1888,7 +1947,6 @@ function renderToolDrawerContent(toolKey) {
     grid.className = 'drawer-grid';
     Object.entries(EFFECT_PRESETS).forEach(([k, label]) => {
       const b = document.createElement('button');
-      b.type = 'button';
       b.className = `drawer-option-btn${activeVideo.effect === k ? ' active' : ''}`;
       b.textContent = label;
       b.onclick = () => {
@@ -1910,8 +1968,8 @@ function renderToolDrawerContent(toolKey) {
       <div class="range-row"><span>Contraste</span><input id="adjCon" type="range" min="50" max="150" value="${activeVideo.contrast ?? 100}" /></div>
       <div class="range-row"><span>Saturación</span><input id="adjSat" type="range" min="0" max="180" value="${activeVideo.saturation ?? 100}" /></div>
       <div class="lab-row">
-        <button class="btn-secondary-sm" id="adjMirrorBtn" type="button">${activeVideo.mirror ? 'Espejo: Activado' : 'Espejo horizontal'}</button>
-        <button class="btn-secondary-sm" id="adjResetBtn" type="button">Restablecer</button>
+        <button class="btn-secondary-sm" id="adjMirrorBtn">${activeVideo.mirror ? 'Espejo: Activado' : 'Espejo horizontal'}</button>
+        <button class="btn-secondary-sm" id="adjResetBtn">Restablecer</button>
       </div>
     `;
     $('adjBri').oninput = (e) => { activeVideo.brightness = Number(e.target.value); renderPreviewOnce(); scheduleSaveProject(); };
@@ -1933,11 +1991,8 @@ function renderToolDrawerContent(toolKey) {
   } else if (toolKey === 'superposicion') {
     titleEl.textContent = 'Superposición (PiP)';
     const ovClip = clip && clip.track === 'overlay' ? clip : null;
-    body.innerHTML = `<button class="btn-primary-sm" id="drImportOv" type="button">+ Importar imagen o video encima</button>`;
-    $('drImportOv').onclick = () => {
-      $('inputOverlayImport').value = '';
-      $('inputOverlayImport').click();
-    };
+    body.innerHTML = `<button class="btn-primary-sm" id="drImportOv">+ Importar imagen o video encima</button>`;
+    $('drImportOv').onclick = () => $('inputOverlayImport').click();
     if (ovClip) {
       const box = document.createElement('div');
       box.innerHTML = `
@@ -1956,7 +2011,6 @@ function renderToolDrawerContent(toolKey) {
     grid.className = 'drawer-grid';
     STICKERS_LIST.forEach((st) => {
       const b = document.createElement('button');
-      b.type = 'button';
       b.className = 'drawer-option-btn';
       b.style.fontSize = '1.15rem';
       b.textContent = st;
@@ -1976,7 +2030,6 @@ function renderToolDrawerContent(toolKey) {
     grid.className = 'drawer-grid';
     Object.entries(ASPECT_PRESETS).forEach(([k, info]) => {
       const b = document.createElement('button');
-      b.type = 'button';
       b.className = `drawer-option-btn${state.project.aspectRatio === k ? ' active' : ''}`;
       b.textContent = info.label;
       b.onclick = () => {
@@ -1989,7 +2042,6 @@ function renderToolDrawerContent(toolKey) {
     body.appendChild(grid);
 
     const safeBtn = document.createElement('button');
-    safeBtn.type = 'button';
     safeBtn.className = `btn-secondary-sm${state.showSafeZone ? ' active' : ''}`;
     safeBtn.textContent = state.showSafeZone ? 'Ocultar guía de zona segura' : 'Mostrar guía de zona segura 9:16';
     safeBtn.onclick = () => {
@@ -2002,9 +2054,9 @@ function renderToolDrawerContent(toolKey) {
     titleEl.textContent = 'Fondo del lienzo';
     body.innerHTML = `
       <div class="drawer-grid">
-        <button class="drawer-option-btn${state.project.bgMode === 'blur' ? ' active' : ''}" id="bgBlurBtn" type="button">Difuminado Auto</button>
-        <button class="drawer-option-btn${state.project.bgMode === 'solid' ? ' active' : ''}" id="bgSolidBtn" type="button">Color sólido</button>
-        <button class="drawer-option-btn${state.project.bgMode === 'gradient' ? ' active' : ''}" id="bgGradBtn" type="button">Degradado</button>
+        <button class="drawer-option-btn${state.project.bgMode === 'blur' ? ' active' : ''}" id="bgBlurBtn">Difuminado Auto</button>
+        <button class="drawer-option-btn${state.project.bgMode === 'solid' ? ' active' : ''}" id="bgSolidBtn">Color sólido</button>
+        <button class="drawer-option-btn${state.project.bgMode === 'gradient' ? ' active' : ''}" id="bgGradBtn">Degradado</button>
       </div>
       <div class="color-swatches" id="bgSwatches"></div>
     `;
@@ -2013,7 +2065,6 @@ function renderToolDrawerContent(toolKey) {
     $('bgGradBtn').onclick = () => { pushUndoState(); state.project.bgMode = 'gradient'; syncEditorAfterStateChange(); };
     ['#0b0c10', '#1e1b4b', '#3b0764', '#083344', '#ffffff'].forEach((col) => {
       const sw = document.createElement('button');
-      sw.type = 'button';
       sw.className = `swatch-btn${state.project.bgColor === col ? ' active' : ''}`;
       sw.style.background = col;
       sw.onclick = () => {
@@ -2029,8 +2080,8 @@ function renderToolDrawerContent(toolKey) {
     body.innerHTML = `
       <textarea id="edAiPrompt" class="field-textarea" rows="2" placeholder="Describe la imagen o fondo a generar..."></textarea>
       <div class="lab-row">
-        <button class="btn-primary-sm" id="edBtnAiGen" type="button">Generar con Gemini</button>
-        <button class="btn-secondary-sm" id="edBtnLocalArt" type="button">Arte Canvas Gratis</button>
+        <button class="btn-primary-sm" id="edBtnAiGen">Generar con Gemini</button>
+        <button class="btn-secondary-sm" id="edBtnLocalArt">Arte Canvas Gratis</button>
       </div>
       <p class="settings-help">${getAiKey() ? 'Clave configurada: listo para Gemini.' : 'Sin clave configurada: puedes usar Arte Canvas Gratis o añadir tu clave gratuita en Ajustes.'}</p>
     `;
@@ -2069,7 +2120,7 @@ function renderToolDrawerContent(toolKey) {
         </select>
       </div>
       <input id="edAvScript" class="field-input" type="text" placeholder="Frase que dirá el avatar..." />
-      <button class="btn-primary-sm" id="edBtnAddAv" type="button">+ Insertar Avatar en línea de tiempo</button>
+      <button class="btn-primary-sm" id="edBtnAddAv">+ Insertar Avatar en línea de tiempo</button>
     `;
     $('edBtnAddAv').onclick = () => {
       const name = $('edAvName').value.trim() || 'Nova MX';
@@ -2085,6 +2136,9 @@ function renderToolDrawerContent(toolKey) {
   }
 }
 
+/* ============================================================================
+   GRABADORA DE VOZ (MICRÓFONO) Y LOCUCIÓN TTS GRATUITA
+   ============================================================================ */
 async function toggleMicRecording() {
   if (state.isRecordingMic && state.micRecorder) {
     state.micRecorder.stop();
@@ -2122,7 +2176,7 @@ async function toggleMicRecording() {
     rec.start();
     showToast('Grabando voz... toca de nuevo para detener');
     if (state.activeTool === 'audio') renderToolDrawerContent('audio');
-  } catch {
+  } catch (err) {
     state.isRecordingMic = false;
     showToast('No se pudo acceder al micrófono: concede permiso en Chrome', true);
   }
@@ -2135,15 +2189,16 @@ function speakTextBrowser(text) {
   window.speechSynthesis.cancel();
   const utter = new SpeechSynthesisUtterance(text);
   const voices = window.speechSynthesis.getVoices();
-  const mxVoice =
-    voices.find((v) => v.lang.toLowerCase().includes('es-mx')) ||
-    voices.find((v) => v.lang.toLowerCase().startsWith('es'));
+  const mxVoice = voices.find((v) => v.lang.toLowerCase().includes('es-mx')) || voices.find((v) => v.lang.toLowerCase().startsWith('es'));
   if (mxVoice) utter.voice = mxVoice;
   utter.lang = 'es-MX';
   utter.rate = 1.02;
   window.speechSynthesis.speak(utter);
 }
 
+/* ============================================================================
+   CAPTURA DE FOTOGRAMA PNG Y EXPORTACIÓN WEBM CON MEDIARECORDER
+   ============================================================================ */
 function captureCurrentFramePng() {
   if (!state.project) return;
   const preset = ASPECT_PRESETS[state.project.aspectRatio] || ASPECT_PRESETS['9:16'];
@@ -2191,6 +2246,7 @@ async function startWebmExport() {
   const includeAudio = $('exportAudioToggle').checked;
   const preset = ASPECT_PRESETS[state.project.aspectRatio] || ASPECT_PRESETS['9:16'];
 
+  // Resolución segura para móviles (evita crash de memoria en gama media)
   const scaleExport = preset.w > 1080 ? 0.75 : 1;
   const expCanvas = document.createElement('canvas');
   expCanvas.width = Math.round(preset.w * scaleExport);
@@ -2242,14 +2298,14 @@ async function startWebmExport() {
 
   const renderLoop = () => {
     if (state.exportAbort) {
-      if (recorder.state !== 'inactive') recorder.stop();
+      recorder.stop();
       return;
     }
     simTime = (performance.now() - startWall) / 1000;
     if (simTime >= totalDur) {
       drawFrameToCanvas(expCtx, expCanvas.width, expCanvas.height, totalDur, true);
       if (addWatermark) drawWatermark(expCtx, expCanvas.width, expCanvas.height);
-      if (recorder.state !== 'inactive') recorder.stop();
+      recorder.stop();
       return;
     }
 
@@ -2313,6 +2369,9 @@ function downloadBlob(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
+/* ============================================================================
+   INTELIGENCIA ARTIFICIAL REAL Y ACOPLABLE (GOOGLE AI STUDIO + ALTERNATIVA LOCAL)
+   ============================================================================ */
 function getAiKey() {
   return (localStorage.getItem(STORAGE_KEYS.API_KEY) || '').trim();
 }
@@ -2439,11 +2498,12 @@ async function generateProceduralCanvasArt(prompt, style = 'neon') {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, c.width, c.height);
 
+  // Orbes luminosos procedurales basados en el prompt
   let seed = 0;
   for (let i = 0; i < prompt.length; i++) seed += prompt.charCodeAt(i);
   for (let i = 0; i < 9; i++) {
-    const x = (seed * (i + 3) * 97) % c.width;
-    const y = (seed * (i + 7) * 131) % c.height;
+    const x = ((seed * (i + 3) * 97) % c.width);
+    const y = ((seed * (i + 7) * 131) % c.height);
     const r = 140 + ((seed * (i + 1)) % 320);
     const rg = ctx.createRadialGradient(x, y, 10, x, y, r);
     rg.addColorStop(0, i % 2 === 0 ? `${acc1}55` : `${acc2}55`);
@@ -2480,6 +2540,7 @@ async function generateScriptLines(topic, tone) {
     } catch {}
   }
 
+  // Alternativa local gratuita instantánea (funciona offline y sin clave)
   const cleanTopic = topic || 'tus videos';
   const templates = {
     viral: [
@@ -2504,29 +2565,9 @@ async function generateScriptLines(topic, tone) {
   return { lines: templates[tone] || templates.viral, source: 'Plantilla local gratuita' };
 }
 
-function displayLabImageResult(blob, filename, source) {
-  const box = $('labImgResultBox');
-  const previewUrl = URL.createObjectURL(blob);
-  box.innerHTML = `
-    <img class="lab-result-preview-img" src="${previewUrl}" alt="Imagen generada" />
-    <div class="lab-row">
-      <button class="btn-secondary-sm" id="btnLabSaveImg" type="button">Guardar en Biblioteca</button>
-      <button class="btn-primary-sm" id="btnLabUseImg" type="button">Abrir en Editor</button>
-    </div>
-  `;
-  $('btnLabSaveImg').onclick = async () => {
-    await registerMediaBlob(blob, filename, 'image', source);
-    showToast('Imagen guardada en Biblioteca');
-  };
-  $('btnLabUseImg').onclick = async () => {
-    const rec = await registerMediaBlob(blob, filename, 'image', source);
-    const proj = createEmptyProject(filename.replace(/\.[^.]+$/, ''), {
-      clips: [makeVideoOrImageClip(rec, 0)]
-    });
-    enterEditorWithProject(proj);
-  };
-}
-
+/* ============================================================================
+   PANTALLAS DE INICIO, PROYECTOS, PLANTILLAS Y NAVEGACIÓN
+   ============================================================================ */
 function switchHomeTab(tabId) {
   document.querySelectorAll('.home-tab-panel').forEach((p) => {
     p.classList.toggle('active', p.id === tabId);
@@ -2582,10 +2623,7 @@ async function handleSelectedFilesForEditor(files, mode = 'addToCurrent') {
   }
 
   if (mode === 'newProject' || mode === 'autocut' || !state.project) {
-    const pName =
-      mode === 'autocut'
-        ? 'Autocortes Rápidos'
-        : loaded[0]?.name.replace(/\.[^.]+$/, '') || 'Nuevo Proyecto';
+    const pName = mode === 'autocut' ? 'Autocortes Rápidos' : (loaded[0]?.name.replace(/\.[^.]+$/, '') || 'Nuevo Proyecto');
     const proj = createEmptyProject(pName, { aspectRatio: '9:16', bgMode: 'blur' });
     let cursor = 0;
     loaded.forEach((rec, idx) => {
@@ -2735,16 +2773,11 @@ async function renderLibraryGrid() {
       await ensureMediaLoaded(med);
       if (state.project) {
         pushUndoState();
-        const c =
-          med.type === 'audio'
-            ? makeAudioClip(med, state.currentTime)
-            : makeVideoOrImageClip(med, getNextVideoEndTime());
+        const c = med.type === 'audio' ? makeAudioClip(med, state.currentTime) : makeVideoOrImageClip(med, getNextVideoEndTime());
         state.project.clips.push(c);
         enterEditorWithProject(state.project);
       } else {
-        const proj = createEmptyProject(med.name.replace(/\.[^.]+$/, ''), {
-          clips: [makeVideoOrImageClip(med, 0)]
-        });
+        const proj = createEmptyProject(med.name.replace(/\.[^.]+$/, ''), { clips: [makeVideoOrImageClip(med, 0)] });
         enterEditorWithProject(proj);
       }
     };
@@ -2760,15 +2793,9 @@ async function renderLibraryGrid() {
 function refreshAiStatusBanners() {
   const hasKey = Boolean(getAiKey());
   const online = navigator.onLine;
-  $('homeStatusBadge').textContent = online
-    ? hasKey
-      ? 'En línea · IA lista'
-      : 'En línea · Gratis'
-    : 'Modo offline';
+  $('homeStatusBadge').textContent = online ? (hasKey ? 'En línea · IA lista' : 'En línea · Gratis') : 'Modo offline';
   $('labAiStatusText').textContent = hasKey
-    ? online
-      ? `Conectado con modelo ${getTextModel()} (${getImageModel()})`
-      : 'Clave guardada, pero estás sin internet. Usa herramientas locales.'
+    ? (online ? `Conectado con modelo ${getTextModel()} (${getImageModel()})` : 'Clave guardada, pero estás sin internet. Usa herramientas locales.')
     : 'Sin clave de API. Puedes usar el Arte Local, Plantillas de guion y Avatar gratis o añadir tu clave gratuita de Google AI Studio.';
 }
 
@@ -2783,7 +2810,11 @@ async function updateStorageEstimate() {
   }
 }
 
+/* ============================================================================
+   EVENTOS E INICIALIZACIÓN DE LA APLICACIÓN
+   ============================================================================ */
 function bindEvents() {
+  // Navegación Home
   document.querySelectorAll('.home-nav-btn').forEach((btn) => {
     btn.addEventListener('click', () => switchHomeTab(btn.dataset.homeTab));
   });
@@ -2824,6 +2855,7 @@ function bindEvents() {
     showToast('Pista de audio agregada');
   });
 
+  // Buscador en Home
   $('homeSearchInput').addEventListener('input', () => {
     const q = $('homeSearchInput').value.trim().toLowerCase();
     document.querySelectorAll('#homeQuickToolsGrid .quick-tool-btn').forEach((btn) => {
@@ -2833,6 +2865,7 @@ function bindEvents() {
     renderRecentProjects();
   });
 
+  // Herramientas rápidas en Home
   document.querySelectorAll('#homeQuickToolsGrid .quick-tool-btn').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const tool = btn.dataset.quickTool;
@@ -2862,6 +2895,7 @@ function bindEvents() {
     });
   });
 
+  // Plantillas filtros
   document.querySelectorAll('#templatesFilterBar .chip-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('#templatesFilterBar .chip-btn').forEach((b) => b.classList.remove('active'));
@@ -2870,6 +2904,7 @@ function bindEvents() {
     });
   });
 
+  // Lab de IA
   $('labBtnOpenSettings').addEventListener('click', () => switchHomeTab('tabAjustes'));
   $('labBtnGenImg').addEventListener('click', async () => {
     const prompt = $('labImgPrompt').value.trim();
@@ -2917,218 +2952,8 @@ function bindEvents() {
     enterEditorWithProject(createEmptyProject(`Avatar ${name}`, { clips: [bgClip, av, sub] }));
   });
 
+  // Biblioteca
   $('btnLibraryImport').addEventListener('click', () => triggerMediaImport('newProject'));
 
+  // Ajustes
   $('settingApiKey').value = getAiKey();
-  $('settingTextModel').value = getTextModel();
-  $('settingImageModel').value = getImageModel();
-  $('settingStorageMode').value = storage.getMode();
-  $('settingDefaultFps').value = localStorage.getItem(STORAGE_KEYS.DEFAULT_FPS) || '30';
-  $('settingDefaultWatermark').value = localStorage.getItem(STORAGE_KEYS.DEFAULT_WATERMARK) || 'off';
-
-  $('settingApiKey').addEventListener('input', (e) => {
-    localStorage.setItem(STORAGE_KEYS.API_KEY, e.target.value.trim());
-    refreshAiStatusBanners();
-  });
-  $('btnToggleApiKey').addEventListener('click', () => {
-    const inp = $('settingApiKey');
-    const show = inp.type === 'password';
-    inp.type = show ? 'text' : 'password';
-    $('btnToggleApiKey').textContent = show ? 'Ocultar' : 'Ver';
-  });
-  $('settingTextModel').addEventListener('change', (e) => {
-    localStorage.setItem(STORAGE_KEYS.TEXT_MODEL, e.target.value);
-    refreshAiStatusBanners();
-  });
-  $('settingImageModel').addEventListener('change', (e) => {
-    localStorage.setItem(STORAGE_KEYS.IMAGE_MODEL, e.target.value);
-    refreshAiStatusBanners();
-  });
-  $('btnTestAiConnection').addEventListener('click', testGeminiConnection);
-
-  $('settingStorageMode').addEventListener('change', (e) => {
-    localStorage.setItem(STORAGE_KEYS.STORAGE_MODE, e.target.value);
-    updateStorageEstimate();
-    showToast(`Modo de almacenamiento: ${e.target.value === 'hybrid-beta' ? 'Híbrida beta' : 'Estándar'}`);
-  });
-  $('settingDefaultFps').addEventListener('change', (e) => {
-    localStorage.setItem(STORAGE_KEYS.DEFAULT_FPS, e.target.value);
-  });
-  $('settingDefaultWatermark').addEventListener('change', (e) => {
-    localStorage.setItem(STORAGE_KEYS.DEFAULT_WATERMARK, e.target.value);
-  });
-
-  $('btnClearStorage').addEventListener('click', async () => {
-    if (!window.confirm('¿Borrar todos los proyectos y archivos guardados localmente en este dispositivo?')) return;
-    await storage.clearAll();
-    state.mediaCache.clear();
-    renderRecentProjects();
-    renderLibraryGrid();
-    updateStorageEstimate();
-    showToast('Almacenamiento local limpiado');
-  });
-
-  $('btnInstallPwa').addEventListener('click', async () => {
-    if (!state.deferredInstallPrompt) return;
-    state.deferredInstallPrompt.prompt();
-    const res = await state.deferredInstallPrompt.userChoice;
-    if (res.outcome === 'accepted') {
-      $('btnInstallPwa').hidden = true;
-      showToast('MagicStudio instalado en tu dispositivo');
-    }
-    state.deferredInstallPrompt = null;
-  });
-
-  $('btnBackHome').addEventListener('click', exitEditorToHome);
-  $('editorProjectTitle').addEventListener('input', (e) => {
-    if (!state.project) return;
-    state.project.name = e.target.value.trim() || 'Mi Video';
-    scheduleSaveProject();
-  });
-  $('btnAspectBadge').addEventListener('click', () => openToolDrawer('aspecto'));
-  $('btnUndo').addEventListener('click', undo);
-  $('btnRedo').addEventListener('click', redo);
-  $('btnCaptureFrame').addEventListener('click', captureCurrentFramePng);
-  $('btnOpenExport').addEventListener('click', openExportModal);
-
-  $('previewCanvas').addEventListener('click', togglePlay);
-  $('btnPlayPause').addEventListener('click', togglePlay);
-  $('timelineZoomRange').addEventListener('input', (e) => {
-    state.pxPerSec = Number(e.target.value) || 72;
-    renderTimeline();
-  });
-
-  $('btnFullscreen').addEventListener('click', () => {
-    $('fullscreenModal').classList.remove('hidden');
-    renderPreviewOnce();
-    const shell = document.querySelector('.fullscreen-shell');
-    if (shell?.requestFullscreen) {
-      shell.requestFullscreen().catch(() => {});
-    }
-  });
-  $('btnCloseFullscreen').addEventListener('click', () => {
-    $('fullscreenModal').classList.add('hidden');
-    if (document.fullscreenElement) {
-      document.exitFullscreen().catch(() => {});
-    }
-  });
-  $('fullscreenCanvas').addEventListener('click', togglePlay);
-  $('btnFsPlayPause').addEventListener('click', togglePlay);
-  $('fsScrubber').addEventListener('input', (e) => {
-    if (state.isPlaying) stopPlayback();
-    state.currentTime = Number(e.target.value) || 0;
-    updatePlayheadPositionOnly();
-    renderPreviewOnce();
-  });
-
-  $('btnQuickSplit').addEventListener('click', splitSelectedClip);
-  $('btnQuickDuplicate').addEventListener('click', duplicateSelectedClip);
-  $('btnQuickMute').addEventListener('click', toggleMuteSelectedClip);
-  $('btnQuickAlign').addEventListener('click', alignVideoClipsNoGaps);
-  $('btnQuickTransition').addEventListener('click', () => openToolDrawer('transicion'));
-  $('btnQuickDelete').addEventListener('click', () => {
-    const clip = getSelectedClip();
-    if (!clip) return showToast('Selecciona primero un clip para borrar');
-    deleteClipById(clip.id);
-  });
-
-  $('btnAddEndClip').addEventListener('click', () => triggerMediaImport('addToCurrent'));
-  $('btnMuteTrackVideo').addEventListener('click', () => {
-    if (!state.project) return;
-    state.project.trackStates.videoMuted = !state.project.trackStates.videoMuted;
-    updateTrackToggleIcons();
-    scheduleSaveProject();
-  });
-  $('btnMuteTrackOverlay').addEventListener('click', () => {
-    if (!state.project) return;
-    state.project.trackStates.overlayHidden = !state.project.trackStates.overlayHidden;
-    updateTrackToggleIcons();
-    renderPreviewOnce();
-    scheduleSaveProject();
-  });
-  $('btnHideTrackText').addEventListener('click', () => {
-    if (!state.project) return;
-    state.project.trackStates.textHidden = !state.project.trackStates.textHidden;
-    updateTrackToggleIcons();
-    renderPreviewOnce();
-    scheduleSaveProject();
-  });
-  $('btnMuteTrackAudio').addEventListener('click', () => {
-    if (!state.project) return;
-    state.project.trackStates.audioMuted = !state.project.trackStates.audioMuted;
-    updateTrackToggleIcons();
-    scheduleSaveProject();
-  });
-
-  $('btnCloseToolDrawer').addEventListener('click', closeToolDrawer);
-  document.querySelectorAll('.tool-tab-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const tool = btn.dataset.tool;
-      if (state.activeTool === tool) closeToolDrawer();
-      else openToolDrawer(tool);
-    });
-  });
-
-  $('btnCloseExport').addEventListener('click', () => {
-    if (state.isExporting) state.exportAbort = true;
-    $('exportModal').classList.add('hidden');
-  });
-  $('btnStartExport').addEventListener('click', startWebmExport);
-  $('btnCancelExport').addEventListener('click', () => {
-    state.exportAbort = true;
-  });
-  $('btnDownloadExport').addEventListener('click', () => {
-    if (state.lastExportBlob) downloadBlob(state.lastExportBlob, state.lastExportFilename);
-  });
-  $('btnShareExport').addEventListener('click', async () => {
-    if (!state.lastExportBlob) return;
-    const file = new File([state.lastExportBlob], state.lastExportFilename, { type: 'video/webm' });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      try {
-        await navigator.share({ title: state.project?.name || 'MagicStudio', files: [file] });
-      } catch {}
-    } else {
-      downloadBlob(state.lastExportBlob, state.lastExportFilename);
-      showToast('Tu navegador no soporta compartir archivos directo; se descargó el video.');
-    }
-  });
-
-  window.addEventListener('online', refreshAiStatusBanners);
-  window.addEventListener('offline', refreshAiStatusBanners);
-  window.addEventListener('beforeinstallprompt', (e) => {
-    e.preventDefault();
-    state.deferredInstallPrompt = e;
-    $('btnInstallPwa').hidden = false;
-  });
-
-  setupRulerScrubbing();
-}
-
-async function initApp() {
-  await storage.init();
-  bindEvents();
-  renderIdeasAndTemplates();
-  await renderRecentProjects();
-  refreshAiStatusBanners();
-  updateStorageEstimate();
-
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js').catch((err) => {
-        console.warn('Service Worker no registrado:', err);
-      });
-    });
-  }
-
-  setTimeout(() => {
-    const splash = $('splashScreen');
-    if (splash) {
-      splash.classList.add('fade-out');
-      setTimeout(() => {
-        splash.style.display = 'none';
-      }, 480);
-    }
-  }, 2300);
-}
-
-document.addEventListener('DOMContentLoaded', initApp);
