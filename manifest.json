@@ -1,7 +1,7 @@
 {
   "name": "MagicStudio",
   "short_name": "MagicStudio",
-  "description": "Editor multimedia móvil gratuito en tu navegador, offline, con gestos táctiles, Canvas 2D e IA acoplable.",
+  "description": "Editor móvil de video y foto 100% gratuito con procesamiento local seguro.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
@@ -9,7 +9,7 @@
   "background_color": "#0b0c10",
   "theme_color": "#0b0c10",
   "lang": "es-MX",
-  "categories": ["photo", "video", "multimedia", "utilities"],
+  "categories": ["photo", "video", "entertainment", "utilities"],
   "icons": [
     {
       "src": "./icon-192_2.png",
